@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hilván · Moldes de costura a medida</title>
+<meta name="description" content="Hilván genera moldes de costura a medida a partir de tus medidas, con instrucciones para coserlos.">
+<style>
+  /* Tokens de marca: siempre modo claro */
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --soft: #f6f6f7;
+    --ink: #1f1f23;
+    --muted: #5c5c66;
+    --line: #e3e3e8;
+    --acc: #be185d;
+    --acc-text: #9d174d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+
+  header { border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 16px; }
+  .logo { font-size: 26px; font-weight: 700; color: var(--acc); letter-spacing: -0.5px; }
+  .badge { font-size: 13px; font-weight: 700; color: var(--acc-text); border: 1px solid var(--acc); border-radius: 99px; padding: 4px 12px; }
+
+  .hero { padding-block: 32px 16px; }
+  .hero h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; margin: 0 0 8px; }
+  .hero p { margin: 0; color: var(--muted); max-width: 60ch; }
+
+  .molde { margin-block: 16px 40px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .molde h2 { font-size: 18px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .molde .nota { margin: 0; padding: 12px 16px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line); background: var(--soft); }
+  #lienzo { padding: 16px; overflow-x: auto; }
+  #lienzo svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+
+  /* Estilos de las clases que usa FreeSewing en el SVG */
+  #lienzo path { fill: none; stroke: var(--ink); stroke-width: 0.6; }
+  #lienzo .fabric { stroke-width: 0.8; }
+  #lienzo .sa { stroke: var(--muted); stroke-dasharray: 3 2; }
+  #lienzo .mark, #lienzo .stroke-mark { stroke: var(--acc); }
+  #lienzo .fill-mark { fill: var(--acc); }
+  #lienzo .note, #lienzo .stroke-note { stroke: var(--muted); }
+  #lienzo .no-stroke { stroke: none; }
+  /* Los textos, la caja de escala y el logo de FreeSewing se ocultan: las etiquetas en español llegan con SCRUM-90 */
+  #lienzo text, #lienzo .scalebox, #lienzo use[*|href="#logo"] { display: none; }
+
+  footer { border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  footer .wrap { padding-block: 20px; }
+  footer a { color: var(--acc-text); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="logo">Hilván</span>
+    <span class="badge">Modo demo</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Moldes de costura a medida</h1>
+    <p>Elegí para quién es, la prenda y la tela. Hilván dibuja el molde con tus medidas y te explica cómo coserlo.</p>
+  </section>
+
+  <section class="molde">
+    <h2>Ejemplo: falda lápiz</h2>
+    <div id="lienzo" aria-live="polite">Dibujando el molde…</div>
+    <p class="nota">Medidas de ejemplo, inventadas: cintura 72 cm, cadera 100 cm. Margen de costura de 1 cm, en línea punteada.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Moldes generados con <a href="https://freesewing.org">FreeSewing</a> (licencia MIT). Hilván es un proyecto personal de Camila Loureiro.
+  </div>
+</footer>
+
+<script type="module">
+  import { Penelope } from './js/freesewing.js'
+
+  // Perfil demo con medidas inventadas (FreeSewing trabaja en milímetros)
+  const DEMO = {
+    waist: 720,
+    waistBack: 360,
+    seat: 1000,
+    seatBack: 520,
+    waistToHips: 120,
+    waistToSeat: 200,
+    waistToKnee: 580,
+  }
+
+  const lienzo = document.getElementById('lienzo')
+  try {
+    lienzo.innerHTML = new Penelope({ measurements: DEMO, sa: 10 }).draft().render()
+  } catch (error) {
+    lienzo.textContent = 'No se pudo dibujar el molde.'
+    throw error
+  }
+</script>
+</body>
+</html>
