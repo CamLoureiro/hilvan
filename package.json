@@ -1,0 +1,17 @@
+{
+  "name": "hilvan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hilván: moldes de costura a medida, generados a partir de tus medidas.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/freesewing.mjs --bundle --format=esm --minify --outfile=js/freesewing.js"
+  },
+  "devDependencies": {
+    "@freesewing/config": "^4.10.2",
+    "@freesewing/penelope": "^4.10.2",
+    "@freesewing/plugin-transform": "^4.10.2",
+    "esbuild": "^0.28.2"
+  }
+}
