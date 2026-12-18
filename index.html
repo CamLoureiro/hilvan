@@ -3,25 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hilván · Moldes de costura a medida</title>
+    <title>Hilván · Moldes a medida (prototipo)</title>
     <meta
-      name="description"
-      content="Hilván genera moldes de costura a medida a partir de tus medidas, con instrucciones para coserlos."
+      name="claude:search"
+      content="Prototipo de Hilván, una web que dibuja moldes de costura a medida. Se elige para quién es, la prenda, sus opciones y la tela, y la página dibuja el molde con margen de costura, hilo recto, pinzas y piquetes, junto con instrucciones de costura. Diseño blanco con acento rosa oscuro, acceso con Google para leer perfiles de medidas y modo demo. Incluye guía de telas, agujas e hilos, guía para tomar medidas y subida de fotos de una prenda."
     />
     <style>
-      /* Tokens de marca: siempre modo claro */
-      :root {
+      /* Tokens de marca Hilván: siempre modo claro */
+      :root,
+      :root[data-theme] {
         color-scheme: light;
-        --bg: #ffffff;
+        --bg: #fff;
         --soft: #f6f6f7;
         --ink: #1f1f23;
         --muted: #5c5c66;
         --line: #e3e3e8;
         --acc: #be185d;
         --acc-text: #9d174d;
+        --pinza: #ea580c;
+        --calc: #7c3aed;
+        --calcbg: #f3effe;
+        --accbg: #fdf2f8;
       }
       * {
         box-sizing: border-box;
+        min-width: 0;
       }
       body {
         margin: 0;
@@ -31,28 +37,86 @@
           16px/1.55 Helvetica,
           Arial,
           sans-serif;
+        overflow-x: clip;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.1;
+        margin: 0;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        font-size: 16px;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 3px solid var(--acc);
+        outline-offset: 2px;
       }
       .wrap {
-        max-width: 1100px;
+        max-width: 1240px;
         margin: 0 auto;
         padding: 0 16px;
       }
-
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+    <script>
+      new MutationObserver(() => {
+        for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+          let i = 0,
+            p = c;
+          while ((p = p.previousElementSibling)) i += p.colSpan;
+          c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+        }
+      }).observe(document, { childList: true, subtree: true });
+    </script>
+  </head>
+  <body>
+    <style>
       header {
         border-bottom: 1px solid var(--line);
       }
-      header .wrap {
+      .draft {
+        background: var(--soft);
+        color: var(--muted);
+        font-size: 14px;
+        text-align: center;
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .top {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding-block: 16px;
+        padding-block: 16px 8px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
       }
       .logo {
         font-size: 26px;
         font-weight: 700;
         color: var(--acc);
         letter-spacing: -0.5px;
+        margin: 0;
       }
       .badge {
         font-size: 13px;
@@ -62,152 +126,1573 @@
         border-radius: 99px;
         padding: 4px 12px;
       }
-
+      .auth {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .pill {
+        font-size: 14px;
+        color: var(--muted);
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        padding: 5px 12px;
+      }
+      .pill.on {
+        color: var(--acc-text);
+        border-color: var(--acc);
+        background: var(--accbg);
+      }
+      .btn {
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .btn:hover {
+        border-color: var(--muted);
+      }
+      .btn.solid {
+        background: var(--acc);
+        border-color: var(--acc);
+        color: var(--bg);
+      }
+      .btn.solid:hover {
+        background: var(--acc-text);
+      }
+      .authmsg {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 14px;
+        color: var(--acc-text);
+        text-align: end;
+      }
+      .authmsg:empty {
+        display: none;
+      }
       .hero {
-        padding-block: 32px 16px;
+        padding-block: 4px 10px;
       }
       .hero h1 {
         font-size: clamp(28px, 5vw, 40px);
-        line-height: 1.1;
-        margin: 0 0 8px;
+        margin: 0 0 6px;
       }
       .hero p {
         margin: 0;
         color: var(--muted);
         max-width: 60ch;
       }
-
-      .molde {
-        margin-block: 16px 40px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        overflow: hidden;
-      }
-      .molde h2 {
-        font-size: 18px;
-        margin: 0;
-        padding: 14px 16px;
-        border-bottom: 1px solid var(--line);
-      }
-      .molde .nota {
-        margin: 0;
-        padding: 12px 16px;
-        font-size: 14px;
-        color: var(--muted);
-        border-top: 1px solid var(--line);
-        background: var(--soft);
-      }
-      #lienzo {
-        padding: 16px;
+      nav.tabs {
+        display: flex;
+        gap: 4px;
         overflow-x: auto;
       }
-      #lienzo svg {
-        display: block;
-        width: 100%;
-        max-width: 420px;
-        height: auto;
-        margin: 0 auto;
+      nav.tabs button {
+        flex: none;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        min-height: 44px;
+        padding: 0 14px;
+        font-weight: 700;
       }
+      nav.tabs button:hover {
+        color: var(--ink);
+      }
+      nav.tabs button[aria-selected='true'] {
+        color: var(--acc-text);
+        border-bottom-color: var(--acc);
+      }
+    </style>
+    <header>
+      <div class="draft">Prototipo para revisar la funcionalidad. Los moldes son trazados simplificados.</div>
+      <div class="wrap top">
+        <div class="brand">
+          <p class="logo">Hilván</p>
+          <span class="badge">Prototipo</span>
+        </div>
+        <div class="auth">
+          <span class="pill" id="modo">Modo demo</span>
+          <button class="btn" id="login" type="button"></button>
+          <p class="authmsg" id="authMsg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="wrap hero">
+        <h1>Moldes de costura a medida</h1>
+        <p>Elegí para quién es, la prenda y la tela. Hilván dibuja el molde y te dice cómo coserlo.</p>
+      </div>
+      <nav class="wrap tabs" role="tablist">
+        <button role="tab" data-tab="molde" aria-selected="true">Molde</button>
+        <button role="tab" data-tab="foto" aria-selected="false">Desde fotos o video</button>
+        <button role="tab" data-tab="medir" aria-selected="false">Cómo medir</button>
+        <button role="tab" data-tab="telas" aria-selected="false">Telas, agujas e hilos</button>
+        <button role="tab" data-tab="privacidad" aria-selected="false">Privacidad</button>
+      </nav>
+    </header>
 
-      /* Estilos de las clases que usa FreeSewing en el SVG */
-      #lienzo path {
-        fill: none;
-        stroke: var(--ink);
-        stroke-width: 0.6;
+    <style>
+      main {
+        padding-block: 20px 48px;
       }
-      #lienzo .fabric {
-        stroke-width: 0.8;
-      }
-      #lienzo .sa {
-        stroke: var(--muted);
-        stroke-dasharray: 3 2;
-      }
-      #lienzo .mark,
-      #lienzo .stroke-mark {
-        stroke: var(--acc);
-      }
-      #lienzo .fill-mark {
-        fill: var(--acc);
-      }
-      #lienzo .note,
-      #lienzo .stroke-note {
-        stroke: var(--muted);
-      }
-      #lienzo .no-stroke {
-        stroke: none;
-      }
-      /* Los textos, la caja de escala y el logo de FreeSewing se ocultan: las etiquetas en español llegan con SCRUM-90 */
-      #lienzo text,
-      #lienzo .scalebox,
-      #lienzo use[*|href='#logo'] {
+      .panel[hidden] {
         display: none;
       }
-
-      footer {
-        border-top: 1px solid var(--line);
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 860px) {
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .card {
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .card h2 {
+        font-size: 18px;
+        margin-bottom: 10px;
+      }
+      .card h3 {
+        font-size: 16px;
+        margin: 14px 0 6px;
+      }
+      label {
+        display: block;
+        font-size: 14px;
+        font-weight: 700;
+        margin: 10px 0 4px;
+      }
+      select,
+      input[type='number'] {
+        width: 100%;
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--bg);
+        padding: 0 10px;
+      }
+      select:hover,
+      input[type='number']:hover {
+        border-color: var(--muted);
+      }
+      .opts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 10px;
+      }
+      .meas {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 92px;
+        gap: 6px 10px;
+        align-items: center;
+      }
+      .meas span {
+        font-size: 14px;
+      }
+      .meas input {
+        text-align: right;
+      }
+      .meas .e input {
+        border: 2px dashed var(--calc);
+        background: var(--calcbg);
+        color: var(--calc);
+      }
+      .tag {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--calc);
+        margin-left: 6px;
+      }
+      .note {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 8px 0 0;
+      }
+      .small {
         font-size: 14px;
         color: var(--muted);
       }
-      footer .wrap {
-        padding-block: 20px;
-      }
-      footer a {
+      .link {
+        background: none;
+        border: 0;
         color: var(--acc-text);
+        font-weight: 700;
+        padding: 0;
+        min-height: 44px;
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
     </style>
-  </head>
-  <body>
-    <header>
-      <div class="wrap">
-        <span class="logo">Hilván</span>
-        <span class="badge">Modo demo</span>
-      </div>
-    </header>
-
     <main class="wrap">
-      <section class="hero">
-        <h1>Moldes de costura a medida</h1>
-        <p>
-          Elegí para quién es, la prenda y la tela. Hilván dibuja el molde con tus medidas y te explica cómo coserlo.
-        </p>
+      <section class="panel" id="p-molde">
+        <div class="grid">
+          <form class="card" id="form" onsubmit="return false;">
+            <h2>Tu molde</h2>
+            <label for="persona">¿Para quién es?</label>
+            <select id="persona"></select>
+            <p class="note" id="personaNota"></p>
+
+            <label for="prenda">Prenda</label>
+            <select id="prenda">
+              <option value="falda">Falda</option>
+              <option value="remera">Remera</option>
+              <option value="vestido">Vestido</option>
+              <option value="pantalon">Pantalón</option>
+            </select>
+            <div class="opts" id="opciones"></div>
+
+            <label for="tela">Tela</label>
+            <select id="tela"></select>
+            <p class="note" id="telaNota"></p>
+
+            <h3>Medidas (cm)</h3>
+            <div class="meas" id="medidas"></div>
+            <p class="note">
+              <span class="tag" style="margin: 0">Estimada</span> = faltaba en el perfil y la calculó la web. Podés
+              reemplazarla.
+            </p>
+            <button class="link" type="button" id="recargar">Volver a cargar las medidas del perfil</button>
+          </form>
+
+          <div>
+            <style>
+              .stage {
+                padding: 0;
+                overflow: hidden;
+              }
+              .stagehead {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px 16px;
+                justify-content: space-between;
+                align-items: baseline;
+                padding: 14px 16px;
+                border-bottom: 1px solid var(--line);
+              }
+              .stagehead h2 {
+                margin: 0;
+              }
+              .legend {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px 14px;
+                font-size: 13px;
+                color: var(--muted);
+              }
+              .legend i {
+                display: inline-block;
+                width: 26px;
+                height: 0;
+                border-top: 2px solid var(--ink);
+                vertical-align: middle;
+                margin-right: 6px;
+              }
+              .legend i.d {
+                border-top-style: dashed;
+                border-color: var(--muted);
+              }
+              .legend i.g {
+                border-color: var(--acc);
+              }
+              .legend i.p {
+                border-color: var(--pinza);
+              }
+              #svgbox {
+                background-color: var(--bg);
+                background-image:
+                  linear-gradient(var(--line) 1px, transparent 1px),
+                  linear-gradient(90deg, var(--line) 1px, transparent 1px);
+                background-size: 24px 24px;
+              }
+              #svg {
+                display: block;
+                width: 100%;
+                height: auto;
+                min-height: 320px;
+              }
+              .pieces {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                padding: 12px 16px;
+                border-top: 1px solid var(--line);
+                background: var(--soft);
+              }
+              .chip {
+                font-size: 13px;
+                border: 1px solid var(--line);
+                background: var(--bg);
+                border-radius: 99px;
+                padding: 4px 10px;
+              }
+            </style>
+            <div class="card stage">
+              <div class="stagehead">
+                <h2 id="titulo">Molde</h2>
+                <div class="legend">
+                  <span><i></i>Línea de costura</span>
+                  <span><i class="d"></i>Margen de costura</span>
+                  <span><i class="g"></i>Hilo recto y doblez</span>
+                  <span><i class="p"></i>Pinzas</span>
+                </div>
+              </div>
+              <div id="svgbox"><svg id="svg" role="img" aria-label="Molde dibujado"></svg></div>
+              <div class="pieces" id="piezas"></div>
+            </div>
+
+            <style>
+              .inst {
+                margin-top: 20px;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 20px;
+              }
+              @media (max-width: 700px) {
+                .inst {
+                  grid-template-columns: minmax(0, 1fr);
+                }
+              }
+              .kv {
+                display: grid;
+                grid-template-columns: auto minmax(0, 1fr);
+                gap: 6px 12px;
+                margin: 0;
+              }
+              .kv dt {
+                font-weight: 700;
+                font-size: 14px;
+              }
+              .kv dd {
+                margin: 0;
+                font-size: 15px;
+              }
+              ol.steps {
+                margin: 0;
+                padding-left: 22px;
+              }
+              ol.steps li {
+                margin-bottom: 6px;
+              }
+              ol.steps li::marker {
+                color: var(--acc);
+                font-weight: 700;
+              }
+              ul.tips {
+                margin: 0;
+                padding-left: 20px;
+              }
+            </style>
+            <div class="inst">
+              <div class="card">
+                <h2>Antes de coser</h2>
+                <dl class="kv" id="antes"></dl>
+                <h3>Consejos</h3>
+                <ul class="tips" id="consejos"></ul>
+              </div>
+              <div class="card">
+                <h2>Orden de costura</h2>
+                <ol class="steps" id="orden"></ol>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <section class="molde">
-        <h2>Ejemplo: falda lápiz</h2>
-        <div id="lienzo" aria-live="polite">Dibujando el molde…</div>
-        <p class="nota">
-          Medidas de ejemplo, inventadas: cintura 72 cm, cadera 100 cm. Margen de costura de 1 cm, en línea punteada.
-        </p>
+      <style>
+        .two {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 20px;
+        }
+        @media (max-width: 760px) {
+          .two {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        .drop {
+          display: grid;
+          place-items: center;
+          text-align: center;
+          border: 2px dashed var(--line);
+          border-radius: 12px;
+          padding: 28px 16px;
+          min-height: 180px;
+          background: var(--soft);
+        }
+        .drop:hover {
+          border-color: var(--acc);
+        }
+        .drop input {
+          max-width: 100%;
+        }
+        .thumbs {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+          gap: 8px;
+          margin-top: 12px;
+        }
+        .thumbs img,
+        .thumbs video {
+          width: 100%;
+          aspect-ratio: 3/4;
+          object-fit: cover;
+          border-radius: 10px;
+          background: var(--line);
+        }
+      </style>
+      <section class="panel" id="p-foto" hidden>
+        <div class="two">
+          <div class="card">
+            <h2>Subí fotos o videos de la prenda</h2>
+            <p class="small">
+              Podés subir varias vistas (frente, espalda, costado, detalles). Cuantas más, mejor se entiende la prenda.
+            </p>
+            <label class="drop" for="archivos">
+              <span><strong>Elegí o arrastrá archivos</strong><br /><span class="small">Imágenes o videos</span></span>
+              <input type="file" id="archivos" accept="image/*,video/*" multiple />
+            </label>
+            <div class="thumbs" id="thumbs"></div>
+          </div>
+          <div class="card">
+            <h2>Lo que se detectó</h2>
+            <p class="small" id="detNota">Subí al menos un archivo para ver la detección.</p>
+            <div id="det" hidden>
+              <p class="note">
+                En el prototipo la detección es simulada: estos valores son de ejemplo. Corregilos antes de generar.
+              </p>
+              <label for="dPrenda">Prenda</label>
+              <select id="dPrenda">
+                <option value="vestido">Vestido</option>
+                <option value="falda">Falda</option>
+                <option value="remera">Remera</option>
+                <option value="pantalon">Pantalón</option>
+              </select>
+              <div class="opts" id="dOpciones"></div>
+              <label for="dPersona">¿Para quién es?</label>
+              <select id="dPersona"></select>
+              <p style="margin-top: 16px">
+                <button class="btn solid" type="button" id="usar">Armar el molde con estas características</button>
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <style>
+        .cards {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+          gap: 14px;
+        }
+        .cards .card h3 {
+          margin: 0 0 6px;
+          font-size: 17px;
+          color: var(--acc-text);
+        }
+        .cards .card p {
+          margin: 0;
+          font-size: 15px;
+        }
+      </style>
+      <section class="panel" id="p-medir" hidden>
+        <div class="card" style="margin-bottom: 16px; background: var(--soft)">
+          <h2>Cómo tomar las medidas (sistema europeo)</h2>
+          <p class="small" style="margin: 0">
+            Usá una cinta métrica flexible, ropa ajustada y la cinta sin apretar. Medí dos veces. La tabla de talles
+            europea se suma después del research (SCRUM-87).
+          </p>
+        </div>
+        <div class="cards" id="guiaMedidas"></div>
+      </section>
+
+      <style>
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 15px;
+        }
+        th,
+        td {
+          text-align: left;
+          padding: 10px 8px;
+          border-bottom: 1px solid var(--line);
+          vertical-align: top;
+        }
+        th {
+          font-size: 13px;
+          color: var(--muted);
+          font-weight: 700;
+        }
+        @media (max-width: 600px) {
+          table {
+            font-size: 13px;
+          }
+          .stack thead {
+            display: none;
+          }
+          .stack tr {
+            display: grid;
+            padding-block: 10px;
+          }
+          .stack td {
+            display: flow-root;
+            border: 0;
+            padding: 3px 0;
+            padding-inline-start: 8em;
+            text-align: start;
+          }
+          .stack td::before {
+            content: attr(data-l);
+            float: inline-start;
+            width: 7.5em;
+            margin-inline-start: -8em;
+            white-space: normal;
+            font-weight: 700;
+          }
+          .stack td:empty {
+            display: none;
+          }
+        }
+      </style>
+      <section class="panel" id="p-telas" hidden>
+        <div class="card">
+          <h2>Telas, agujas e hilos</h2>
+          <p class="small">
+            Cómo combinarlos para el mejor acabado. Al elegir una tela en el molde, se aplican su margen de costura y
+            estas sugerencias.
+          </p>
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Tela</th>
+                <th>Tipo</th>
+                <th>Aguja</th>
+                <th>Hilo</th>
+                <th>Puntada</th>
+                <th>Margen</th>
+                <th>Nota</th>
+              </tr>
+            </thead>
+            <tbody id="tablaTelas"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="p-privacidad" hidden>
+        <div class="card" style="max-width: 760px">
+          <h2>Privacidad</h2>
+          <ul class="tips">
+            <li>
+              Las medidas reales viven solo en un Google Sheet privado. Nunca quedan en el código, en el repo ni en la
+              dirección de la página.
+            </li>
+            <li>
+              Al acceder con Google, la web pide permiso <strong>solo de lectura</strong> sobre tus hojas de cálculo y
+              lee ese Sheet. Solo las cuentas con las que compartiste el Sheet ven medidas reales.
+            </li>
+            <li>
+              El permiso de Google queda en memoria mientras la pestaña está abierta. No se guarda en el navegador y se
+              revoca al cerrar sesión.
+            </li>
+            <li>Sin acceder, la web funciona en modo demo con perfiles de medidas inventadas.</li>
+            <li>Las fotos y videos se usan para armar el molde y no se guardan después.</li>
+            <li>Se usa FreeSewing (licencia MIT). Los créditos completos van en el sitio final.</li>
+          </ul>
+        </div>
       </section>
     </main>
 
-    <footer>
-      <div class="wrap">
-        Moldes generados con <a href="https://freesewing.org">FreeSewing</a> (licencia MIT). Hilván es un proyecto
-        personal de Camila Loureiro.
-      </div>
-    </footer>
+    <script>
+      {
+        const $ = (s) => document.querySelector(s);
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"']/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+          );
 
-    <script type="module">
-      import { Penelope } from './js/freesewing.js';
+        // ---------- Acceso con Google ----------
+        // clientId: ID de cliente OAuth (tipo "Aplicación web") con https://camloureiro.github.io como origen autorizado.
+        // sheetId: ID del Google Sheet privado de medidas. rango: nombre de la pestaña.
+        // Si falta alguno, o si Google no carga (como en la vista previa), el acceso se simula.
+        const CONFIG = {
+          clientId: '300864833211-v882ob5d23dfhhg464qtstppd9ps4kqm.apps.googleusercontent.com',
+          sheetId: '1aI3nWRRFBpZC5LGV07byEDkOMctuMWsNimWS5hvggNg',
+          rango: 'Medidas',
+        };
+        const SCOPES = 'https://www.googleapis.com/auth/spreadsheets.readonly openid email profile';
+        const G_ICON =
+          '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
+        let token = null,
+          cliente = null;
 
-      // Perfil demo con medidas inventadas (FreeSewing trabaja en milímetros)
-      const DEMO = {
-        waist: 720,
-        waistBack: 360,
-        seat: 1000,
-        seatBack: 520,
-        waistToHips: 120,
-        waistToSeat: 200,
-        waistToKnee: 580,
-      };
+        // Medidas: nombre, cómo tomarla y estimación aproximada (solo para el prototipo)
+        const M = {
+          altura: { n: 'Altura', c: 'Descalza, de espaldas a la pared, de la cabeza al piso.' },
+          busto: {
+            n: 'Contorno de busto/pecho',
+            c: 'Por la parte más saliente, con la cinta horizontal.',
+            e: (m) => (m.cadera ? m.cadera - 6 : m.altura * 0.56),
+          },
+          cintura: {
+            n: 'Contorno de cintura',
+            c: 'En la parte más angosta del torso, sin apretar.',
+            e: (m) => (m.cadera ? m.cadera - 26 : m.altura * 0.44),
+          },
+          cadera: {
+            n: 'Contorno de cadera',
+            c: 'Por la parte más saliente de la cola, con los pies juntos.',
+            e: (m) => (m.cintura ? m.cintura + 26 : m.altura * 0.6),
+          },
+          alturaCadera: {
+            n: 'Altura de cadera',
+            c: 'Por el costado, desde la cintura hasta la línea de cadera.',
+            e: (m) => m.altura * 0.12,
+          },
+          talle: {
+            n: 'Largo de talle espalda',
+            c: 'Desde el hueso que sobresale en la base del cuello hasta la cintura.',
+            e: (m) => m.altura * 0.245,
+          },
+          cuello: {
+            n: 'Contorno de cuello',
+            c: 'En la base del cuello, dejando un dedo de holgura.',
+            e: (m) => m.busto * 0.38,
+          },
+          hombro: {
+            n: 'Ancho de hombros',
+            c: 'Por la espalda, de la punta de un hombro a la otra.',
+            e: (m) => m.busto * 0.42,
+          },
+          brazo: { n: 'Contorno de brazo', c: 'En la parte más ancha del brazo, arriba.', e: (m) => m.busto * 0.3 },
+          largoManga: {
+            n: 'Largo de manga',
+            c: 'De la punta del hombro a la muñeca, con el brazo apenas flexionado.',
+            e: (m) => m.altura * 0.36,
+          },
+          tiro: {
+            n: 'Altura de tiro',
+            c: 'Sentada en una silla dura, por el costado, de la cintura al asiento.',
+            e: (m) => m.altura * 0.16,
+          },
+          largoPantalon: {
+            n: 'Largo de pantalón',
+            c: 'Por el costado, de la cintura al piso, descalza.',
+            e: (m) => m.altura * 0.61,
+          },
+        };
+        const ORDEN_EST = [
+          'altura',
+          'cadera',
+          'cintura',
+          'busto',
+          'alturaCadera',
+          'talle',
+          'cuello',
+          'hombro',
+          'brazo',
+          'largoManga',
+          'tiro',
+          'largoPantalon',
+        ];
 
-      const lienzo = document.getElementById('lienzo');
-      try {
-        lienzo.innerHTML = new Penelope({ measurements: DEMO, sa: 10 }).draft().render();
-      } catch (error) {
-        lienzo.textContent = 'No se pudo dibujar el molde.';
-        throw error;
+        // Perfiles ficticios. Los reales vienen del Sheet privado.
+        const DEMO = [
+          {
+            id: 'd1',
+            n: 'Demo · Ana',
+            m: { altura: 165, busto: 92, cintura: 72, cadera: 100, talle: 40, hombro: 38, largoManga: 58 },
+          },
+          {
+            id: 'd2',
+            n: 'Demo · Leo',
+            m: {
+              altura: 178,
+              busto: 100,
+              cintura: 84,
+              cadera: 98,
+              cuello: 39,
+              hombro: 45,
+              brazo: 30,
+              largoManga: 63,
+              tiro: 27,
+              largoPantalon: 106,
+            },
+          },
+        ];
+        const SHEET_SIMULADO = [
+          {
+            id: 's1',
+            n: 'Persona 1 (del Sheet)',
+            m: {
+              altura: 160,
+              busto: 88,
+              cintura: 68,
+              cadera: 96,
+              alturaCadera: 19,
+              talle: 39,
+              cuello: 34,
+              hombro: 37,
+              brazo: 26,
+              largoManga: 56,
+              tiro: 25,
+              largoPantalon: 98,
+            },
+          },
+          {
+            id: 's2',
+            n: 'Persona 2 (del Sheet)',
+            m: { altura: 172, busto: 96, cintura: 80, cadera: 102, talle: 42, hombro: 40 },
+          },
+          {
+            id: 's3',
+            n: 'Persona 3 (del Sheet)',
+            m: { altura: 182, busto: 104, cintura: 88, cadera: 100, cuello: 40, hombro: 46, largoManga: 64 },
+          },
+        ];
+
+        // Telas: tipo, aguja, hilo, puntada, margen (cm) y nota
+        const TELAS = [
+          {
+            id: 'popelina',
+            n: 'Algodón liviano (popelina)',
+            t: 'plano',
+            ag: 'Universal 70/10 a 80/12',
+            hi: 'Poliéster multiuso',
+            pu: 'Recta 2,5 mm',
+            mg: 1,
+            no: 'Fácil para empezar. Planchá cada costura.',
+          },
+          {
+            id: 'lino',
+            n: 'Lino',
+            t: 'plano',
+            ag: 'Universal 80/12 a 90/14',
+            hi: 'Poliéster o algodón',
+            pu: 'Recta 2,5 a 3 mm',
+            mg: 1.5,
+            no: 'Se deshilacha: terminá los bordes con overlock o zigzag.',
+          },
+          {
+            id: 'gabardina',
+            n: 'Gabardina',
+            t: 'plano',
+            ag: 'Universal 90/14',
+            hi: 'Poliéster multiuso',
+            pu: 'Recta 3 mm',
+            mg: 1.5,
+            no: 'Buena para faldas y pantalones con estructura.',
+          },
+          {
+            id: 'jean',
+            n: 'Jean / denim',
+            t: 'plano',
+            ag: 'Jeans 90/14 a 100/16',
+            hi: 'Poliéster; hilo grueso para pespuntes',
+            pu: 'Recta 3 a 3,5 mm',
+            mg: 1.5,
+            no: 'Usá un martillo para aplanar costuras gruesas.',
+          },
+          {
+            id: 'gasa',
+            n: 'Gasa / seda',
+            t: 'plano',
+            ag: 'Microtex 60/8 a 70/10',
+            hi: 'Poliéster fino',
+            pu: 'Recta 2 mm',
+            mg: 1,
+            no: 'Usá costura francesa y alfileres finos.',
+          },
+          {
+            id: 'jersey',
+            n: 'Jersey de algodón',
+            t: 'punto',
+            ag: 'Punta bola (jersey) 75/11 a 80/12',
+            hi: 'Poliéster',
+            pu: 'Zigzag angosto u overlock',
+            mg: 1,
+            no: 'No estires la tela al coser.',
+          },
+          {
+            id: 'lycra',
+            n: 'Lycra / elastizado',
+            t: 'punto',
+            ag: 'Stretch 75/11',
+            hi: 'Poliéster (o lycra en la overlock)',
+            pu: 'Zigzag u overlock',
+            mg: 0.5,
+            no: 'Margen chico: ideal para overlock.',
+          },
+        ];
+
+        // Prendas: medidas que usan y opciones
+        const PRENDAS = {
+          falda: {
+            n: 'Falda',
+            med: ['cintura', 'cadera', 'alturaCadera'],
+            op: { forma: ['Recta', 'Evasé'], largo: ['Mini', 'Rodilla', 'Midi'] },
+          },
+          remera: {
+            n: 'Remera',
+            med: ['busto', 'cuello', 'hombro', 'talle', 'brazo', 'largoManga'],
+            op: {
+              escote: ['Redondo', 'En V'],
+              manga: ['Corta', 'Tres cuartos', 'Larga'],
+              largo: ['Corta', 'A la cadera', 'Larga'],
+            },
+          },
+          vestido: {
+            n: 'Vestido',
+            med: ['busto', 'cintura', 'cadera', 'alturaCadera', 'cuello', 'hombro', 'talle', 'brazo', 'largoManga'],
+            op: { escote: ['Redondo', 'En V'], manga: ['Sin mangas', 'Corta'], largo: ['Mini', 'Rodilla', 'Midi'] },
+          },
+          pantalon: {
+            n: 'Pantalón',
+            med: ['cintura', 'cadera', 'alturaCadera', 'tiro', 'largoPantalon'],
+            op: { pierna: ['Recta', 'Ancha', 'Chupín'], largo: ['Completo', 'Tobillero'] },
+          },
+        };
+
+        const S = {
+          auth: false,
+          real: false,
+          nombre: '',
+          sheet: [],
+          persona: 'd1',
+          prenda: 'falda',
+          op: {},
+          tela: 'popelina',
+          m: {},
+          est: new Set(),
+        };
+        const lista = () => (S.auth ? S.sheet : DEMO);
+        const perfil = () => lista().find((p) => p.id === S.persona) || lista()[0];
+
+        // Carga medidas del perfil y estima las que faltan
+        function cargar() {
+          const p = perfil();
+          S.persona = p.id;
+          const m = { ...p.m };
+          S.est = new Set();
+          for (const k of ORDEN_EST) {
+            if (m[k] == null && M[k].e) {
+              m[k] = Math.round(M[k].e(m) * 2) / 2;
+              S.est.add(k);
+            }
+          }
+          S.m = m;
+        }
+
+        function opcionesHTML(prenda, pref, sel) {
+          return Object.entries(PRENDAS[prenda].op)
+            .map(
+              ([k, v]) =>
+                `<div><label for="${pref}${k}">${k[0].toUpperCase() + k.slice(1)}</label><select id="${pref}${k}" data-op="${k}">${v.map((o) => `<option${sel && sel[k] === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`,
+            )
+            .join('');
+        }
+
+        function pintarForm() {
+          $('#persona').innerHTML = lista()
+            .map((p) => `<option value="${esc(p.id)}"${p.id === S.persona ? ' selected' : ''}>${esc(p.n)}</option>`)
+            .join('');
+          $('#personaNota').textContent = !S.auth
+            ? 'Modo demo: perfiles con medidas inventadas.'
+            : S.real
+              ? 'Medidas leídas de tu Google Sheet privado.'
+              : 'Acceso simulado: perfiles de ejemplo, como si vinieran del Sheet.';
+          $('#prenda').value = S.prenda;
+          const op = PRENDAS[S.prenda].op;
+          for (const k in op) if (!op[k].includes(S.op[k])) S.op[k] = op[k][k === 'largo' ? 1 : 0];
+          for (const k in S.op) if (!op[k]) delete S.op[k];
+          $('#opciones').innerHTML = opcionesHTML(S.prenda, 'o-', S.op);
+          $('#tela').innerHTML = TELAS.map(
+            (t) => `<option value="${t.id}"${t.id === S.tela ? ' selected' : ''}>${esc(t.n)}</option>`,
+          ).join('');
+          const t = tela();
+          $('#telaNota').textContent =
+            `Tejido ${t.t === 'punto' ? 'de punto' : 'plano'} · margen de costura ${fmt(t.mg)} cm`;
+          $('#medidas').innerHTML = ['altura', ...PRENDAS[S.prenda].med]
+            .map(
+              (k) =>
+                `<span>${M[k].n}${S.est.has(k) ? '<span class="tag">Estimada</span>' : ''}</span><span class="${S.est.has(k) ? 'e' : ''}"><input type="number" step="0.5" min="1" id="m-${k}" data-m="${k}" value="${S.m[k]}" aria-label="${M[k].n} en cm"></span>`,
+            )
+            .join('');
+        }
+        const tela = () => TELAS.find((t) => t.id === S.tela);
+        const fmt = (n) => String(+n.toFixed(1)).replace('.', ',');
+
+        // ---------- Geometría ----------
+        function q(p0, c, p1, n = 10) {
+          const r = [];
+          for (let i = 1; i <= n; i++) {
+            const t = i / n,
+              a = (1 - t) * (1 - t),
+              b = 2 * (1 - t) * t,
+              d = t * t;
+            r.push([a * p0[0] + b * c[0] + d * p1[0], a * p0[1] + b * c[1] + d * p1[1]]);
+          }
+          return r;
+        }
+        function dentro(p, P) {
+          let s = false;
+          for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+            const [xi, yi] = P[i],
+              [xj, yj] = P[j];
+            if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) s = !s;
+          }
+          return s;
+        }
+        // Margen: desplaza cada lado hacia afuera; el lado de cierre queda en 0 si es doblez
+        function margen(P, d, doblez) {
+          const n = P.length,
+            L = [];
+          for (let i = 0; i < n; i++) {
+            const a = P[i],
+              b = P[(i + 1) % n];
+            let dx = b[0] - a[0],
+              dy = b[1] - a[1];
+            const l = Math.hypot(dx, dy) || 1;
+            dx /= l;
+            dy /= l;
+            let nx = dy,
+              ny = -dx;
+            const mid = [(a[0] + b[0]) / 2 + nx * 0.05, (a[1] + b[1]) / 2 + ny * 0.05];
+            if (dentro(mid, P)) {
+              nx = -nx;
+              ny = -ny;
+            }
+            const o = doblez && i === n - 1 ? 0 : d;
+            L.push([
+              [a[0] + nx * o, a[1] + ny * o],
+              [b[0] + nx * o, b[1] + ny * o],
+            ]);
+          }
+          return L.map((l, i) => {
+            const p = L[(i - 1 + n) % n],
+              [[x1, y1], [x2, y2]] = p,
+              [[x3, y3], [x4, y4]] = l;
+            const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+            if (Math.abs(den) < 1e-6) return l[0];
+            const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den,
+              X = [x1 + t * (x2 - x1), y1 + t * (y2 - y1)];
+            return Math.hypot(X[0] - P[i][0], X[1] - P[i][1]) > d * 3 + 0.01
+              ? [(p[1][0] + l[0][0]) / 2, (p[1][1] + l[0][1]) / 2]
+              : X;
+          });
+        }
+
+        // ---------- Trazados simplificados (cm) ----------
+        function holgura() {
+          const p = tela().t === 'punto';
+          return { b: p ? 0 : 8, w: p ? 0 : 2, h: p ? -2 : 4, m: p ? 2 : 6 };
+        }
+        const LARGO_FALDA = { Mini: 42, Rodilla: 58, Midi: 74 };
+
+        function faldaPiezas(m, op, nombre) {
+          const h = holgura(),
+            ev = op.forma === 'Evasé';
+          const out = [];
+          for (const [lado, dl] of [
+            ['delantera', 9],
+            ['trasera', 13],
+          ]) {
+            const wq = (m.cintura + h.w) / 4 + 2,
+              hq = (m.cadera + h.h) / 4,
+              hd = m.alturaCadera,
+              L = LARGO_FALDA[op.largo] || 58,
+              fl = ev ? L * 0.12 : -0.5;
+            const P = [[0, 0], [wq, -1.2], ...q([wq, -1.2], [hq, hd * 0.3], [hq, hd], 8), [hq + fl, L], [0, L]];
+            const dx = wq * 0.5;
+            out.push({
+              n: `${nombre || 'Falda'} ${lado}`,
+              c: '1 al doblez',
+              P,
+              f: true,
+              dart: [
+                [dx - 1, 0],
+                [dx, dl],
+                [dx + 1, 0],
+              ],
+              g: [wq * 0.3, L * 0.25, L * 0.75],
+              nt: [[hq, hd]],
+            });
+          }
+          return out;
+        }
+        function pretina(m, extra) {
+          const L = (m.cintura + extra) / 2;
+          return {
+            n: 'Pretina',
+            c: '1 al doblez',
+            P: [
+              [0, 0],
+              [L, 0],
+              [L, 8],
+              [0, 8],
+            ],
+            f: true,
+            g: [L * 0.5, 1.5, 6.5],
+            nt: [],
+          };
+        }
+
+        function cuerpo(m, op, lado, hasta) {
+          const h = holgura(),
+            bq = (m.busto + h.b) / 4,
+            nw = m.cuello / 6 + 0.5,
+            del = lado === 'delantero';
+          const nd = del ? (op.escote === 'En V' ? 14 : 8) : 2.5,
+            shw = m.hombro / 2,
+            ad = m.busto / 6 + 7;
+          const L = hasta ?? m.talle + ({ Corta: 14, 'A la cadera': 21, Larga: 30 }[op.largo] || 21);
+          const cuelloCurva = op.escote === 'En V' && del ? [[nw, 0]] : q([0, nd], [nw, nd], [nw, 0], 8);
+          const sisa = q([shw, 4], [shw - 1.2, ad * 0.92], [bq, ad], 10);
+          const P = [[0, nd], ...cuelloCurva, [shw, 4], ...sisa, [bq + 0.5, L], [0, L]];
+          return { P, bq, ad, L, sisaMid: sisa[4] };
+        }
+        function manga(m, op, ad) {
+          const h = holgura(),
+            w = m.brazo + h.m,
+            ch = ad * 0.6;
+          const largo =
+            { Corta: 13, 'Tres cuartos': m.largoManga * 0.6 - ch, Larga: m.largoManga - ch }[op.manga] ?? 13;
+          const tp = op.manga === 'Corta' ? 1 : w * 0.2;
+          const P = [
+            [0, ch],
+            ...q([0, ch], [w * 0.2, 0], [w / 2, 0], 8),
+            ...q([w / 2, 0], [w * 0.8, 0], [w, ch], 8),
+            [w - tp, ch + largo],
+            [tp, ch + largo],
+          ];
+          return { n: 'Manga', c: '2', P, f: false, g: [w / 2, ch + 2, ch + largo - 2], nt: [[w / 2, 0]] };
+        }
+
+        function trazar() {
+          const m = S.m,
+            op = S.op,
+            p = S.prenda;
+          if (p === 'falda') return [...faldaPiezas(m, op), pretina(m, 3)];
+          if (p === 'remera') {
+            const r = [];
+            let ad;
+            for (const lado of ['delantero', 'trasero']) {
+              const c = cuerpo(m, op, lado);
+              r.push({
+                n: `Cuerpo ${lado}`,
+                c: '1 al doblez',
+                P: c.P,
+                f: true,
+                g: [c.bq * 0.4, c.ad, c.L - 4],
+                nt: [c.sisaMid],
+              });
+              ad = c.ad;
+            }
+            r.push(manga(m, op, ad));
+            const cw = m.cuello * (tela().t === 'punto' ? 0.9 : 1);
+            r.push({
+              n: 'Vista de escote',
+              c: '1',
+              P: [
+                [0, 0],
+                [cw, 0],
+                [cw, 4],
+                [0, 4],
+              ],
+              f: false,
+              g: [m.cuello * 0.45, 0.8, 3.2],
+              nt: [],
+            });
+            return r;
+          }
+          if (p === 'vestido') {
+            const r = [];
+            let ad;
+            for (const lado of ['delantero', 'trasero']) {
+              const c = cuerpo(m, op, lado, m.talle + (lado === 'delantero' ? 1.5 : 0));
+              ad = c.ad;
+              const dx = c.bq * 0.5;
+              r.push({
+                n: `Corpiño ${lado}`,
+                c: '1 al doblez',
+                P: c.P,
+                f: true,
+                dart: [
+                  [dx - 1.2, c.L],
+                  [dx, c.L - 12],
+                  [dx + 1.2, c.L],
+                ],
+                g: [c.bq * 0.25, c.ad, c.L - 3],
+                nt: [c.sisaMid],
+              });
+            }
+            if (op.manga === 'Corta') r.push(manga(m, { manga: 'Corta' }, ad));
+            r.push(...faldaPiezas(m, { forma: 'Evasé', largo: op.largo }, 'Falda'));
+            return r;
+          }
+          // pantalón
+          const h = holgura(),
+            r = [];
+          for (const [lado, ef, ex] of [
+            ['delantero', 1 / 16, 0],
+            ['trasero', 1 / 8, 1],
+          ]) {
+            const e = m.cadera * ef,
+              hq = (m.cadera + h.h) / 4 + ex,
+              wq = (m.cintura + h.w) / 4 + ex * 1.5,
+              T = m.tiro,
+              hd = m.alturaCadera;
+            const L = m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
+              hh = { Recta: 11, Ancha: 15, Chupín: 8.5 }[op.pierna] || 11;
+            const cx = (e + hq) / 2,
+              top = ex ? -3 : 0,
+              cb = ex ? e + 2 : e + 0.5;
+            const P = [
+              [cb, top],
+              [e + wq, 0],
+              ...q([e + wq, 0], [e + hq, hd * 0.4], [e + hq, hd], 8),
+              [cx + hh, L],
+              [cx - hh, L],
+              [0, T],
+              ...q([0, T], [e, T], [e, T * 0.6], 8),
+            ];
+            r.push({ n: `Pantalón ${lado}`, c: '2', P, f: false, g: [cx, T + 4, L - 6], nt: [[e + hq, hd]] });
+          }
+          r.push(pretina(m, 4));
+          return r;
+        }
+
+        // ---------- Dibujo ----------
+        function dibujar() {
+          const piezas = trazar(),
+            mg = tela().mg,
+            pad = mg + 3,
+            gap = 10,
+            maxW = 150;
+          let x = 0,
+            y = 0,
+            rowH = 0,
+            W = 0;
+          const g = [];
+          for (const pz of piezas) {
+            const xs = pz.P.map((p) => p[0]),
+              ys = pz.P.map((p) => p[1]);
+            const minx = Math.min(...xs),
+              miny = Math.min(...ys),
+              w = Math.max(...xs) - minx,
+              h = Math.max(...ys) - miny;
+            if (x > 0 && x + w > maxW) {
+              x = 0;
+              y += rowH + gap + 6;
+              rowH = 0;
+            }
+            pz.ox = x - minx + pad;
+            pz.oy = y - miny + pad + 5;
+            pz.w = w;
+            pz.h = h;
+            x += w + pad * 2 + gap;
+            rowH = Math.max(rowH, h + pad * 2);
+            W = Math.max(W, x);
+          }
+          const H = y + rowH + 8,
+            fs = Math.max(1.8, W / 70);
+          const T = (P, o) => P.map(([a, b]) => `${(a + o.ox).toFixed(2)},${(b + o.oy).toFixed(2)}`).join(' ');
+          for (const pz of piezas) {
+            const al = margen(pz.P, mg, pz.f);
+            g.push(
+              `<polygon points="${T(al, pz)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`,
+            );
+            g.push(
+              `<polygon points="${T(pz.P, pz)}" fill="color-mix(in srgb,var(--acc) 5%,transparent)" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
+            );
+            if (pz.f) {
+              const a = pz.P[pz.P.length - 1],
+                b = pz.P[0];
+              g.push(
+                `<line x1="${a[0] + pz.ox}" y1="${a[1] + pz.oy}" x2="${b[0] + pz.ox}" y2="${b[1] + pz.oy}" stroke="var(--acc)" stroke-width="3" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke"/>`,
+              );
+              const my = (a[1] + b[1]) / 2 + pz.oy;
+              g.push(
+                `<text x="${a[0] + pz.ox - fs * 0.4}" y="${my}" font-size="${fs * 0.75}" fill="var(--acc-text)" text-anchor="middle" transform="rotate(-90 ${a[0] + pz.ox - fs * 0.4} ${my})">DOBLEZ</text>`,
+              );
+            }
+            if (pz.dart)
+              g.push(
+                `<polyline points="${T(pz.dart, pz)}" fill="none" stroke="var(--pinza)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
+              );
+            const [gx, g1, g2] = pz.g,
+              X = gx + pz.ox,
+              a = fs * 0.5;
+            g.push(
+              `<path d="M${X} ${g1 + pz.oy}V${g2 + pz.oy}M${X - a} ${g1 + pz.oy + a * 1.3}L${X} ${g1 + pz.oy}L${X + a} ${g1 + pz.oy + a * 1.3}M${X - a} ${g2 + pz.oy - a * 1.3}L${X} ${g2 + pz.oy}L${X + a} ${g2 + pz.oy - a * 1.3}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
+            );
+            for (const [nx, ny] of pz.nt) {
+              const up = ny <= 0.5 && pz.n === 'Manga';
+              g.push(
+                up
+                  ? `<line x1="${nx + pz.ox}" y1="${ny + pz.oy}" x2="${nx + pz.ox}" y2="${ny + pz.oy - mg - 0.6}" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>`
+                  : `<line x1="${nx + pz.ox}" y1="${ny + pz.oy}" x2="${nx + pz.ox + mg + 0.6}" y2="${ny + pz.oy}" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
+              );
+            }
+            const cx = pz.ox + Math.min(...pz.P.map((p) => p[0])) + pz.w * 0.55,
+              cy = pz.oy + Math.min(...pz.P.map((p) => p[1])) + pz.h * 0.45;
+            g.push(
+              `<text x="${cx}" y="${cy}" font-size="${fs}" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${esc(pz.n)}</text><text x="${cx}" y="${cy + fs * 1.2}" font-size="${fs * 0.8}" fill="var(--muted)" text-anchor="middle">Cortar ${esc(pz.c)}</text>`,
+            );
+          }
+          g.push(
+            `<g transform="translate(3 ${H - 3})"><line x1="0" y1="0" x2="10" y2="0" stroke="var(--ink)" stroke-width="3" vector-effect="non-scaling-stroke"/><text x="11.5" y="${fs * 0.3}" font-size="${fs * 0.8}" fill="var(--muted)">10 cm</text></g>`,
+          );
+          const svg = $('#svg');
+          svg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
+          svg.innerHTML = g.join('');
+          $('#piezas').innerHTML = piezas
+            .map((p) => `<span class="chip">${esc(p.n)} · cortar ${esc(p.c)}</span>`)
+            .join('');
+          $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
+        }
+
+        // ---------- Instrucciones ----------
+        const PASOS = {
+          falda: [
+            'Marcá y cosé las pinzas de delantera y trasera. Planchalas hacia el centro.',
+            'Uní delantera y trasera por un costado, derecho con derecho, haciendo coincidir los piquetes de cadera.',
+            'Colocá el cierre en el otro costado (invisible o común).',
+            'Cerrá el resto del costado y planchá las costuras abiertas.',
+            'Uní la pretina a la cintura, doblala a la mitad y terminala por el revés.',
+            'Hacé el ruedo: doblá dos veces y cosé, o usá puntada invisible.',
+          ],
+          remera: [
+            'Uní delantero y espalda por los hombros. Si es tela de punto, sumá una cinta para que no se estiren.',
+            'Colocá la vista de escote estirándola apenas, y pespunteala.',
+            'Pegá las mangas en plano, haciendo coincidir el piquete de la copa con la costura del hombro.',
+            'Cerrá en un solo paso los costados y las mangas.',
+            'Hacé los ruedos de mangas y cuerpo (doble aguja o zigzag si es de punto).',
+          ],
+          vestido: [
+            'Cosé las pinzas del corpiño y de la falda.',
+            'Uní los hombros del corpiño y terminá el escote con vista o bies.',
+            'Si lleva mangas, pegalas en plano haciendo coincidir el piquete de la copa con el hombro.',
+            'Cerrá los costados del corpiño (y las mangas) y los de la falda, dejando la abertura del cierre.',
+            'Uní corpiño y falda por la cintura, haciendo coincidir costuras y pinzas.',
+            'Colocá el cierre en la espalda o el costado.',
+            'Hacé el ruedo de la falda y de las mangas.',
+          ],
+          pantalon: [
+            'Cosé las pinzas traseras y armá los bolsillos, si lleva.',
+            'Uní delantero y trasero de cada pierna por el costado, haciendo coincidir los piquetes de cadera.',
+            'Cerrá la entrepierna de cada pierna.',
+            'Meté una pierna dentro de la otra (derecho con derecho) y cosé el tiro completo, reforzando la curva.',
+            'Colocá el cierre en el delantero.',
+            'Uní la pretina, doblala y terminala por el revés.',
+            'Probá el largo y hacé los ruedos.',
+          ],
+        };
+        function instrucciones() {
+          const t = tela();
+          $('#antes').innerHTML = [
+            ['Puntada', t.pu],
+            ['Aguja', t.ag],
+            ['Hilo', t.hi],
+            ['Margen', `${fmt(t.mg)} cm (línea punteada). Ya está sumado al molde.`],
+            ['Hilo recto', 'La flecha rosa de cada pieza va paralela al orillo de la tela.'],
+            ['Pinzas', 'Las líneas naranjas. Marcalas en la tela antes de separar el molde.'],
+            [
+              'Piquetes',
+              'Las marcas cortas sobre el margen. Cortá muescas de 3 mm hacia afuera para unir las piezas en el punto exacto.',
+            ],
+            ['Doblez', 'Las piezas "al doblez" se apoyan sobre la tela doblada, con la línea rosa sobre el doblez.'],
+          ]
+            .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`)
+            .join('');
+          $('#orden').innerHTML = PASOS[S.prenda].map((s) => `<li>${esc(s)}</li>`).join('');
+          const c = [t.no];
+          if (t.t === 'punto' && S.prenda !== 'remera')
+            c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
+          if (t.t === 'plano' && S.prenda === 'remera')
+            c.push('En tela plana la remera queda menos elástica: el molde ya suma holgura en busto y manga.');
+          if (S.est.size)
+            c.push(
+              `Hay ${S.est.size} medida${S.est.size > 1 ? 's' : ''} estimada${S.est.size > 1 ? 's' : ''}: hacé una prueba en tela barata antes de cortar la definitiva.`,
+            );
+          c.push('Lavá y planchá la tela antes de cortar, por si encoge.');
+          $('#consejos').innerHTML = c.map((s) => `<li>${esc(s)}</li>`).join('');
+        }
+
+        function render() {
+          pintarForm();
+          dibujar();
+          instrucciones();
+          guardar();
+        }
+
+        // ---------- Acceso: real con Google o simulado ----------
+        const msg = (t) => {
+          $('#authMsg').textContent = t;
+        };
+        function pintarAuth() {
+          $('#modo').textContent = S.auth ? `Sesión iniciada · ${S.nombre}` : 'Modo demo';
+          $('#modo').classList.toggle('on', S.auth);
+          const b = $('#login');
+          b.innerHTML = S.auth ? 'Cerrar sesión' : `${G_ICON}<span>Acceder con Google</span>`;
+        }
+        function entrarCon(nombre, perfiles, real) {
+          S.auth = true;
+          S.real = real;
+          S.nombre = nombre;
+          S.sheet = perfiles;
+          S.persona = perfiles[0].id;
+          cargar();
+          pintarAuth();
+          render();
+          pintarFoto();
+        }
+        function salir() {
+          if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token, () => {});
+          token = null;
+          S.auth = false;
+          S.real = false;
+          S.nombre = '';
+          S.sheet = [];
+          S.persona = DEMO[0].id;
+          cargar();
+          pintarAuth();
+          render();
+          pintarFoto();
+        }
+        function cargarGIS() {
+          return new Promise((ok, mal) => {
+            if (window.google?.accounts?.oauth2) return ok();
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true;
+            s.onload = () => (window.google?.accounts?.oauth2 ? ok() : mal());
+            s.onerror = mal;
+            document.head.append(s);
+            setTimeout(mal, 6000);
+          });
+        }
+        async function api(url) {
+          const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+          if (r.status === 403 || r.status === 404)
+            throw new Error('Esta cuenta de Google no tiene acceso al Sheet de medidas.');
+          if (!r.ok) throw new Error(`No se pudieron leer las medidas (error ${r.status}).`);
+          return r.json();
+        }
+        // Encabezados del Sheet: "Persona" y el nombre de cada medida (por ejemplo "Cintura" o "cintura")
+        const norm = (s) =>
+          String(s)
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z]/g, '');
+        const CLAVES = Object.fromEntries([
+          ['persona', 'persona'],
+          ['paraquienes', 'persona'],
+          ...Object.keys(M).flatMap((k) => [
+            [norm(k), k],
+            [norm(M[k].n), k],
+            [norm(M[k].n.replace(/^Contorno de /, '')), k],
+          ]),
+        ]);
+        function aPerfiles(filas) {
+          const [cab, ...resto] = filas;
+          if (!cab) return [];
+          const cl = cab.map((h) => CLAVES[norm(h)]),
+            iP = cl.indexOf('persona');
+          if (iP < 0) return [];
+          return resto
+            .filter((f) => String(f[iP] ?? '').trim())
+            .map((f, i) => {
+              const m = {};
+              cl.forEach((k, j) => {
+                if (M[k]) {
+                  const v = parseFloat(String(f[j] ?? '').replace(',', '.'));
+                  if (v > 0) m[k] = v;
+                }
+              });
+              return { id: 's' + i, n: String(f[iP]).trim(), m };
+            })
+            .filter((p) => p.m.altura);
+        }
+        async function leerSheet() {
+          const [yo, datos] = await Promise.all([
+            api('https://www.googleapis.com/oauth2/v3/userinfo'),
+            api(
+              `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(CONFIG.sheetId)}/values/${encodeURIComponent(CONFIG.rango)}`,
+            ),
+          ]);
+          const perfiles = aPerfiles(datos.values || []);
+          if (!perfiles.length) throw new Error('El Sheet no tiene perfiles con nombre y altura.');
+          entrarCon(yo.given_name || yo.name || yo.email || 'Google', perfiles, true);
+        }
+        function simular(aviso) {
+          msg(aviso);
+          entrarCon('Camila (simulado)', SHEET_SIMULADO, false);
+        }
+        async function entrar() {
+          msg('');
+          if (!CONFIG.clientId || !CONFIG.sheetId)
+            return simular('Acceso simulado: falta configurar el ID de cliente de Google y el del Sheet.');
+          try {
+            await cargarGIS();
+          } catch {
+            return simular('Google no se pudo cargar en esta página. Se usa el acceso simulado.');
+          }
+          cliente ??= window.google.accounts.oauth2.initTokenClient({
+            client_id: CONFIG.clientId,
+            scope: SCOPES,
+            callback: async (r) => {
+              if (r.error) {
+                msg('No se completó el acceso con Google.');
+                return;
+              }
+              token = r.access_token;
+              try {
+                await leerSheet();
+              } catch (e) {
+                salir();
+                msg(e.message);
+              }
+            },
+            error_callback: () => msg('Se cerró la ventana de Google sin acceder.'),
+          });
+          cliente.requestAccessToken();
+        }
+
+        // ---------- Eventos ----------
+        $('#persona').addEventListener('change', (e) => {
+          S.persona = e.target.value;
+          cargar();
+          render();
+        });
+        $('#prenda').addEventListener('change', (e) => {
+          S.prenda = e.target.value;
+          render();
+        });
+        $('#tela').addEventListener('change', (e) => {
+          S.tela = e.target.value;
+          render();
+        });
+        $('#opciones').addEventListener('change', (e) => {
+          S.op[e.target.dataset.op] = e.target.value;
+          render();
+        });
+        $('#medidas').addEventListener('change', (e) => {
+          const k = e.target.dataset.m,
+            v = parseFloat(e.target.value);
+          if (k && v > 0) {
+            S.m[k] = v;
+            S.est.delete(k);
+            render();
+          }
+        });
+        $('#recargar').addEventListener('click', () => {
+          cargar();
+          render();
+        });
+        $('#login').addEventListener('click', () => {
+          if (S.auth) {
+            salir();
+            msg('');
+          } else entrar();
+        });
+
+        function abrir(tab) {
+          document
+            .querySelectorAll('nav.tabs button')
+            .forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
+          document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'p-' + tab));
+        }
+        document.querySelector('nav.tabs').addEventListener('click', (e) => {
+          const b = e.target.closest('button');
+          if (b) abrir(b.dataset.tab);
+        });
+
+        // Fotos y videos
+        const DET = {
+          vestido: { escote: 'Redondo', manga: 'Corta', largo: 'Rodilla' },
+          falda: { forma: 'Evasé', largo: 'Midi' },
+          remera: { escote: 'Redondo', manga: 'Corta', largo: 'A la cadera' },
+          pantalon: { pierna: 'Ancha', largo: 'Completo' },
+        };
+        function pintarFoto() {
+          $('#dOpciones').innerHTML = opcionesHTML($('#dPrenda').value, 'd-', DET[$('#dPrenda').value]);
+          $('#dPersona').innerHTML = lista()
+            .map((p) => `<option value="${esc(p.id)}">${esc(p.n)}</option>`)
+            .join('');
+        }
+        $('#dPrenda').addEventListener('change', pintarFoto);
+        $('#archivos').addEventListener('change', (e) => {
+          const fs = [...e.target.files];
+          $('#thumbs').innerHTML = '';
+          for (const f of fs) {
+            const u = URL.createObjectURL(f),
+              el = document.createElement(f.type.startsWith('video') ? 'video' : 'img');
+            el.src = u;
+            if (el.tagName === 'VIDEO') {
+              el.muted = true;
+              el.controls = true;
+            } else el.alt = 'Vista de la prenda';
+            $('#thumbs').append(el);
+          }
+          $('#det').hidden = !fs.length;
+          $('#detNota').textContent = fs.length
+            ? `${fs.length} archivo${fs.length > 1 ? 's' : ''} cargado${fs.length > 1 ? 's' : ''}.`
+            : 'Subí al menos un archivo para ver la detección.';
+          pintarFoto();
+        });
+        $('#usar').addEventListener('click', () => {
+          S.prenda = $('#dPrenda').value;
+          S.op = {};
+          document.querySelectorAll('#dOpciones select').forEach((s) => (S.op[s.dataset.op] = s.value));
+          S.persona = $('#dPersona').value;
+          cargar();
+          render();
+          abrir('molde');
+          window.scrollTo(0, 0);
+        });
+
+        // Guías
+        $('#guiaMedidas').innerHTML = ORDEN_EST.map(
+          (k) => `<div class="card"><h3>${M[k].n}</h3><p>${M[k].c}</p></div>`,
+        ).join('');
+        $('#tablaTelas').innerHTML = TELAS.map(
+          (t) =>
+            `<tr><td><strong>${esc(t.n)}</strong></td><td>${t.t === 'punto' ? 'Punto' : 'Plano'}</td><td>${esc(t.ag)}</td><td>${esc(t.hi)}</td><td>${esc(t.pu)}</td><td>${fmt(t.mg)} cm</td><td>${esc(t.no)}</td></tr>`,
+        ).join('');
+
+        // Conserva la elección del modo demo si la página se recarga (nunca el acceso ni medidas del Sheet)
+        function guardar() {
+          if (!S.auth)
+            window.claude?.hot?.snapshot?.(() => ({ persona: S.persona, prenda: S.prenda, op: S.op, tela: S.tela }));
+        }
+        function iniciar(d = {}) {
+          if (DEMO.some((p) => p.id === d.persona)) S.persona = d.persona;
+          if (PRENDAS[d.prenda]) S.prenda = d.prenda;
+          if (d.op) S.op = { ...d.op };
+          if (TELAS.some((t) => t.id === d.tela)) S.tela = d.tela;
+          cargar();
+          pintarAuth();
+          render();
+          pintarFoto();
+        }
+        window.claude?.hot?.ready ? window.claude.hot.ready(iniciar) : iniciar(window.claude?.hot?.data ?? {});
       }
     </script>
   </body>
