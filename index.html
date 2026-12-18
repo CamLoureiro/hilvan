@@ -1489,10 +1489,15 @@
         }
         async function api(url) {
           const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+          if (r.ok) return r.json();
+          // Google responde 403 tanto por falta de permiso como por no tener el Sheet compartido: se distinguen por el motivo
+          const motivo = await r.json().catch(() => ({}));
+          const texto = JSON.stringify(motivo);
+          if (/insufficient|scope/i.test(texto))
+            throw new Error('Falta el permiso para ver tus hojas de cálculo. Volvé a acceder y tildá esa opción.');
           if (r.status === 403 || r.status === 404)
             throw new Error('Esta cuenta de Google no tiene acceso al Sheet de medidas.');
-          if (!r.ok) throw new Error(`No se pudieron leer las medidas (error ${r.status}).`);
-          return r.json();
+          throw new Error(`No se pudieron leer las medidas (error ${r.status}).`);
         }
         // Encabezados del Sheet: "Persona" y el nombre de cada medida (por ejemplo "Cintura" o "cintura")
         const norm = (s) =>
@@ -1563,6 +1568,12 @@
                 return;
               }
               token = r.access_token;
+              // Google deja destildar permisos al aceptar: sin el de hojas de cálculo no se puede leer el Sheet
+              if (!window.google.accounts.oauth2.hasGrantedAllScopes(r, SCOPES.split(' ')[0])) {
+                salir();
+                msg('Falta el permiso para ver tus hojas de cálculo. Volvé a acceder y tildá esa opción.');
+                return;
+              }
               try {
                 await leerSheet();
               } catch (e) {
