@@ -20,6 +20,8 @@
         --line: #e3e3e8;
         --acc: #be185d;
         --acc-text: #9d174d;
+        --alto: #15803d;
+        --ancho: #1d4ed8;
         --pinza: #ea580c;
         --calc: #7c3aed;
         --calcbg: #f3effe;
@@ -409,6 +411,12 @@
               .legend i.g {
                 border-color: var(--acc);
               }
+              .legend i.an {
+                border-color: var(--ancho);
+              }
+              .legend i.al {
+                border-color: var(--alto);
+              }
               .legend i.p {
                 border-color: var(--pinza);
               }
@@ -449,6 +457,8 @@
                   <span><i class="d"></i>Margen de costura</span>
                   <span><i class="g"></i>Hilo recto y doblez</span>
                   <span><i class="p"></i>Pinzas</span>
+                  <span><i class="an"></i>Ancho</span>
+                  <span><i class="al"></i>Largo</span>
                 </div>
               </div>
               <div id="svgbox"><svg id="svg" role="img" aria-label="Molde dibujado"></svg></div>
@@ -1129,7 +1139,7 @@
                 [dx, dl],
                 [dx + 1, 0],
               ],
-              g: [wq * 0.3, L * 0.25, L * 0.75],
+              g: [wq * 0.12, L * 0.25, L * 0.75],
               nt: [[hq, hd]],
             });
           }
@@ -1282,6 +1292,8 @@
           const piezas = trazar(),
             mg = tela().mg,
             pad = mg + 3,
+            // Espacio extra arriba y a la derecha para las medidas de cada pieza
+            E = 5,
             gap = 10,
             maxW = 150;
           let x = 0,
@@ -1302,11 +1314,11 @@
               rowH = 0;
             }
             pz.ox = x - minx + pad;
-            pz.oy = y - miny + pad + 5;
+            pz.oy = y - miny + pad + 5 + E;
             pz.w = w;
             pz.h = h;
-            x += w + pad * 2 + gap;
-            rowH = Math.max(rowH, h + pad * 2);
+            x += w + pad * 2 + E + gap;
+            rowH = Math.max(rowH, h + pad * 2 + E);
             W = Math.max(W, x);
           }
           const H = y + rowH + 8,
@@ -1349,10 +1361,27 @@
                   : `<line x1="${nx + pz.ox}" y1="${ny + pz.oy}" x2="${nx + pz.ox + mg + 0.6}" y2="${ny + pz.oy}" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
               );
             }
-            const cx = pz.ox + Math.min(...pz.P.map((p) => p[0])) + pz.w * 0.55,
-              cy = pz.oy + Math.min(...pz.P.map((p) => p[1])) + pz.h * 0.45;
+            // Medidas de la pieza sobre la línea de costura: ancho en azul (arriba) y largo en verde (a la derecha)
+            const x0 = pz.ox + Math.min(...pz.P.map((p) => p[0])),
+              y0 = pz.oy + Math.min(...pz.P.map((p) => p[1])),
+              x1 = x0 + pz.w,
+              y1 = y0 + pz.h,
+              t = fs * 0.4,
+              ya = y0 - mg - 2.5,
+              xl = x1 + mg + 2.5,
+              linea = (d, c) =>
+                `<path d="${d}" fill="none" stroke="var(--${c})" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
             g.push(
-              `<text x="${cx}" y="${cy}" font-size="${fs}" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${esc(pz.n)}</text><text x="${cx}" y="${cy + fs * 1.2}" font-size="${fs * 0.8}" fill="var(--muted)" text-anchor="middle">Cortar ${esc(pz.c)}</text>`,
+              linea(`M${x0} ${ya}H${x1}M${x0} ${ya - t}V${ya + t}M${x1} ${ya - t}V${ya + t}`, 'ancho'),
+              `<text x="${(x0 + x1) / 2}" y="${ya - fs * 0.35}" font-size="${fs * 0.8}" font-weight="700" fill="var(--ancho)" text-anchor="middle">${fmt(pz.w)} cm</text>`,
+              linea(`M${xl} ${y0}V${y1}M${xl - t} ${y0}H${xl + t}M${xl - t} ${y1}H${xl + t}`, 'alto'),
+              `<text x="${xl + fs * 0.35}" y="${(y0 + y1) / 2}" font-size="${fs * 0.8}" font-weight="700" fill="var(--alto)" text-anchor="middle" transform="rotate(90 ${xl + fs * 0.35} ${(y0 + y1) / 2})">${fmt(pz.h)} cm</text>`,
+            );
+            // El nombre se ubica después de dibujar, cuando ya se conoce su ancho (ver ubicarNombres)
+            const cx = x0 + pz.w * 0.55,
+              cy = y0 + pz.h * 0.45;
+            g.push(
+              `<g class="nom" transform="translate(${cx} ${cy})"><text x="0" y="0" font-size="${fs}" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${esc(pz.n)}</text><text x="0" y="${fs * 1.2}" font-size="${fs * 0.8}" fill="var(--muted)" text-anchor="middle">Cortar ${esc(pz.c)}</text></g>`,
             );
           }
           g.push(
@@ -1361,10 +1390,53 @@
           const svg = $('#svg');
           svg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
           svg.innerHTML = g.join('');
+          ubicarNombres(svg, fs, piezas);
           $('#piezas').innerHTML = piezas
             .map((p) => `<span class="chip">${esc(p.n)} · cortar ${esc(p.c)}</span>`)
             .join('');
           $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
+        }
+
+        // Bordes izquierdo y derecho de una pieza a la altura y
+        function bordes(P, y) {
+          const xs = [];
+          P.forEach((a, i) => {
+            const b = P[(i + 1) % P.length];
+            if (a[1] !== b[1] && (a[1] - y) * (b[1] - y) <= 0)
+              xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+          });
+          return xs.length ? [Math.min(...xs), Math.max(...xs)] : [Infinity, -Infinity];
+        }
+        // Ubica el nombre de cada pieza dentro de la pieza y con aire respecto de la flecha del hilo recto:
+        // primero al costado de la flecha; si no entra, arriba o abajo de la flecha
+        function ubicarNombres(svg, fs, piezas) {
+          svg.querySelectorAll('.nom').forEach((n, i) => {
+            const pz = piezas[i],
+              m = n.getBBox().width / 2,
+              aire = fs * 1.5,
+              [X, g1, g2] = pz.g,
+              ys = pz.P.map((p) => p[1]),
+              yc = Math.min(...ys) + pz.h * 0.45;
+            // Rango libre para el centro del texto a la altura y, entre los límites a y b
+            const libre = (y, a = -Infinity, b = Infinity) => {
+              const [l1, r1] = bordes(pz.P, y - fs * 0.9),
+                [l2, r2] = bordes(pz.P, y + fs * 1.4);
+              return [Math.max(l1, l2, a) + fs * 0.6 + m, Math.min(r1, r2, b) - fs * 0.6 - m];
+            };
+            const opciones = [
+              [yc, libre(yc, X + aire)],
+              [g1 - fs * 2.4, libre(g1 - fs * 2.4)],
+              [g2 + fs * 2, libre(g2 + fs * 2)],
+            ].filter(([, r]) => r.every(Number.isFinite));
+            // Piezas muy bajas (vista de escote): a la derecha de la flecha, a media altura
+            opciones.push([yc, [X + aire + m, Math.max(...pz.P.map((p) => p[0])) - fs * 0.6 - m]]);
+            const ok = opciones.find(([, [d, h]]) => d <= h);
+            // Si no entra en ningún lugar, se achica en el lugar con más espacio
+            const [y, [d, h]] = ok || opciones.reduce((p, o) => (o[1][1] - o[1][0] > p[1][1] - p[1][0] ? o : p)),
+              escala = ok ? 1 : Math.max(0.6, (h - d + 2 * m) / (2 * m)),
+              x = ok ? Math.min(Math.max(Math.min(...pz.P.map((p) => p[0])) + pz.w * 0.55, d), h) : (d + h) / 2;
+            n.setAttribute('transform', `translate(${x + pz.ox} ${y + pz.oy}) scale(${escala})`);
+          });
         }
 
         // ---------- Instrucciones ----------
@@ -1412,6 +1484,10 @@
             ['Margen', `${fmt(t.mg)} cm (línea punteada). Ya está sumado al molde.`],
             ['Hilo recto', 'La flecha rosa de cada pieza va paralela al orillo de la tela.'],
             ['Pinzas', 'Las líneas naranjas. Marcalas en la tela antes de separar el molde.'],
+            [
+              'Medidas',
+              'El ancho (azul) y el largo (verde) de cada pieza se miden sobre la línea de costura, sin el margen.',
+            ],
             [
               'Piquetes',
               'Las marcas cortas sobre el margen. Cortá muescas de 3 mm hacia afuera para unir las piezas en el punto exacto.',
