@@ -1,0 +1,4 @@
+node_modules/
+package-lock.json
+# Bundle generado por esbuild (npm run build): no se edita a mano.
+js/freesewing.js
