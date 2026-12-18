@@ -4,15 +4,25 @@ Moldes de costura a medida, generados a partir de tus medidas.
 
 Elegís para quién es, la prenda y la tela, y Hilván dibuja el molde con margen de costura, hilo recto y piquetes, y te explica cómo coserlo. Proyecto personal y de portfolio de Camila Loureiro.
 
-**Estado:** primera versión (SCRUM-86). Muestra una falda lápiz de ejemplo con medidas inventadas.
+**Estado:** prototipo funcional (SCRUM-104) con la marca de Hilván y acceso con Google. Dibuja falda, remera, vestido y pantalón con trazados simplificados, e incluye la guía de telas, agujas e hilos, la guía para medir y la carga de fotos (detección simulada).
 
 ## Cómo funciona
 
 - `index.html`: la página (HTML, CSS y JavaScript).
-- `js/freesewing.js`: los diseños de FreeSewing empaquetados para el navegador. Se genera, no se edita a mano.
+- `js/freesewing.js`: los diseños de FreeSewing empaquetados para el navegador. Se genera, no se edita a mano. La página todavía no lo usa: queda listo para cuando los moldes pasen de los trazados simplificados a FreeSewing.
 - `src/freesewing.mjs`: qué diseños de FreeSewing entran en ese paquete.
 
 La web se publica con GitHub Pages desde la rama `main`. No necesita servidor.
+
+## Acceso con Google
+
+Sin iniciar sesión, la web funciona en modo demo con perfiles inventados. Al acceder con Google, lee los perfiles del Google Sheet privado de medidas con permiso solo de lectura.
+
+- La configuración está en `CONFIG`, al principio del script de `index.html`: el ID de cliente OAuth, el ID del Sheet y el nombre de la pestaña (`Medidas`). No son secretos: lo que protege las medidas es que solo las cuentas con las que se comparte el Sheet pueden leerlo.
+- El cliente OAuth es del proyecto "Hilvan" en Google Cloud (Google Auth Platform), tipo "Aplicación web", con `https://camloureiro.github.io` como origen autorizado. La app está en modo Prueba: solo pueden entrar los usuarios de prueba cargados ahí.
+- Para sumar a una persona: agregarla como usuaria de prueba en Google Auth Platform y compartirle el Sheet como Lector.
+- Formato del Sheet: pestaña `Medidas`; en la fila 1, `Persona` y el nombre de cada medida (Altura, Busto, Cintura, Cadera, Altura de cadera, Talle, Cuello, Hombro, Brazo, Largo de manga, Tiro, Largo de pantalón); desde la fila 2, una persona por fila, en centímetros. La altura es obligatoria; las medidas vacías las estima la web.
+- El permiso de Google queda en memoria mientras la pestaña está abierta y se revoca al cerrar sesión.
 
 ## Actualizar o sumar diseños de FreeSewing
 
