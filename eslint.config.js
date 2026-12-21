@@ -4,8 +4,7 @@ import html from 'eslint-plugin-html';
 import globals from 'globals';
 
 export default [
-  // js/freesewing.js es el bundle generado por esbuild: no se revisa.
-  { ignores: ['node_modules/', 'js/freesewing.js'] },
+  { ignores: ['node_modules/'] },
   js.configs.recommended,
   {
     // El JS está dentro del index.html: el plugin lo revisa ahí.
@@ -18,7 +17,7 @@ export default [
     },
   },
   {
-    files: ['src/**/*.mjs', 'eslint.config.js'],
+    files: ['eslint.config.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node },
   },
   {

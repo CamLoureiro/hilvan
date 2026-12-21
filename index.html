@@ -388,6 +388,7 @@
               <p class="note" id="estiraNota"></p>
               <label for="reduccion">Reducción (%)</label>
               <input type="number" id="reduccion" min="0" max="30" step="0.5" inputmode="decimal" />
+              <button class="link" type="button" id="usarReduccion" hidden></button>
               <p class="note" id="reduccionNota"></p>
               <details>
                 <summary>Cómo medir la tela</summary>
@@ -1202,12 +1203,17 @@
               : pct < REDUCCION[0].d
                 ? `Elasticidad: ${pct}%. Estira poco: conviene no reducir, o elegir otra tela.`
                 : `Elasticidad: ${pct}%. Orientativo: restar ${fila.r}%.`;
+          const sug = $('#usarReduccion'),
+            sirve = pct >= REDUCCION[0].d && S.reduccion !== fila.r;
+          sug.hidden = !sirve;
+          sug.dataset.r = fila.r;
+          sug.textContent = `Usar ${fila.r}%`;
           const n = $('#reduccionNota'),
             chica = S.reduccion != null && e != null && (1 - S.reduccion / 100) * (1 + e) < 1;
           n.classList.toggle('falta', S.reduccion == null || chica);
           n.textContent =
             S.reduccion == null
-              ? 'Falta este dato: sin él no se dibuja el cuerpo.'
+              ? 'Escribí el % que querés restar. Sin ese dato no se dibuja el cuerpo.'
               : chica
                 ? 'Con esa reducción la tela no alcanza a estirar hasta tu medida. Restá menos.'
                 : 'Se aplica a los anchos de busto, cintura y cadera. Los largos no cambian.';
@@ -1925,6 +1931,10 @@
             S[k] = v >= (k === 'estira' ? 10 : 0) && v <= max ? v : null;
             render();
           });
+        $('#usarReduccion').addEventListener('click', (e) => {
+          S.reduccion = +e.target.dataset.r;
+          render();
+        });
         $('#opciones').addEventListener('change', (e) => {
           S.op[e.target.dataset.op] = e.target.value;
           render();
