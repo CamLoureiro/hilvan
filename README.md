@@ -4,7 +4,7 @@ Moldes de costura a medida, generados a partir de tus medidas.
 
 Elegís para quién es, la prenda y la tela, y Hilván dibuja el molde con margen de costura, hilo recto y piquetes, y te explica cómo coserlo. Proyecto personal y de portfolio de Camila Loureiro.
 
-**Estado:** prototipo funcional (SCRUM-104) con la marca de Hilván y acceso con Google. Dibuja falda, remera, vestido y pantalón con trazados simplificados, e incluye la guía de telas, agujas e hilos, la guía para medir y la carga de fotos (detección simulada).
+**Estado:** prototipo funcional (SCRUM-104) con la marca de Hilván y acceso con Google. Dibuja falda, remera, vestido y pantalón con trazados simplificados, e incluye la guía de telas, agujas e hilos, la guía para medir y la carga de fotos y videos con sesión iniciada (la prenda se confirma a mano: todavía no hay detección).
 
 ## Cómo funciona
 
@@ -36,6 +36,14 @@ npm run build
 Para sumar un diseño, se agrega su paquete (`npm install --save-dev @freesewing/<diseño>`), se exporta en `src/freesewing.mjs` y se vuelve a correr `npm run build`.
 
 Nota: `@freesewing/plugin-transform` y `@freesewing/config` se instalan aparte porque los paquetes de FreeSewing los usan pero no los declaran.
+
+## Fotos y videos
+
+Solo se pueden subir con sesión iniciada. Se preparan en el navegador y se descartan al armar el molde, salvo que se marque "Guardar en Drive".
+
+- Fotos JPG, PNG o WebP de hasta 10 MB: se achican y se les borran los datos ocultos. Videos MP4 de hasta 30 segundos y 100 MB: se guardan como están, y pueden conservar la ubicación.
+- "Guardar en Drive" pide aparte el permiso `drive.file`, que solo alcanza a lo que crea Hilván. La primera vez crea la carpeta "Prendas" en Mi unidad; después se puede mover a otra carpeta. Hilván no puede usar una carpeta "Prendas" creada a mano.
+- Hace falta activar Google Drive API en el proyecto "Hilvan" de Google Cloud y sumar `drive.file` en Google Auth Platform > Acceso a los datos.
 
 ## Privacidad
 
