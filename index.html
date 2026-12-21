@@ -356,6 +356,11 @@
         color: var(--acc-text);
         font-weight: 700;
       }
+      .reco {
+        margin: 4px 0 0;
+        color: var(--acc-text);
+        font-weight: 700;
+      }
       .note.falta {
         color: var(--acc-text);
         font-weight: 700;
@@ -386,9 +391,9 @@
               <label for="estira">¿Hasta dónde llegan 10 cm de tela estirada? (cm, opcional)</label>
               <input type="number" id="estira" min="10" max="30" step="0.1" inputmode="decimal" />
               <p class="note" id="estiraNota"></p>
-              <label for="reduccion">Reducción (%)</label>
+              <p class="reco" id="recomendacion" hidden></p>
+              <label for="reduccion">% de Reducción elegido</label>
               <input type="number" id="reduccion" min="0" max="30" step="0.5" inputmode="decimal" />
-              <button class="link" type="button" id="usarReduccion" hidden></button>
               <p class="note" id="reduccionNota"></p>
               <details>
                 <summary>Cómo medir la tela</summary>
@@ -1190,30 +1195,29 @@
 
         // Tela de punto: elasticidad medida y reducción elegida a mano
         const elasticidad = () => (S.estira >= 10 ? (S.estira - 10) / 10 : null);
-        function pintarPunto() {
+        function pintarPunto(escribiendo) {
           $('#punto').hidden = S.prenda !== 'remera';
-          $('#estira').value = S.estira ?? '';
-          $('#reduccion').value = S.reduccion ?? '';
+          // Mientras se escribe no se pisa lo que hay en los campos
+          if (!escribiendo) {
+            $('#estira').value = S.estira ?? '';
+            $('#reduccion').value = S.reduccion ?? '';
+          }
           const e = elasticidad(),
             pct = e == null ? null : Math.round(e * 100),
             fila = REDUCCION.find((f) => pct <= f.h) || REDUCCION.at(-1);
-          $('#estiraNota').textContent =
-            e == null
-              ? ''
-              : pct < REDUCCION[0].d
-                ? `Elasticidad: ${pct}%. Estira poco: conviene no reducir, o elegir otra tela.`
-                : `Elasticidad: ${pct}%. Orientativo: restar ${fila.r}%.`;
-          const sug = $('#usarReduccion'),
-            sirve = pct >= REDUCCION[0].d && S.reduccion !== fila.r;
-          sug.hidden = !sirve;
-          sug.dataset.r = fila.r;
-          sug.textContent = `Usar ${fila.r}%`;
+          $('#estiraNota').textContent = e == null ? '' : `Elasticidad: ${pct}%.`;
+          const reco = $('#recomendacion');
+          reco.hidden = e == null;
+          reco.textContent =
+            pct < REDUCCION[0].d
+              ? 'La recomendación es no reducir: esta tela estira poco.'
+              : `La recomendación es reducir un ${fila.r}%.`;
           const n = $('#reduccionNota'),
             chica = S.reduccion != null && e != null && (1 - S.reduccion / 100) * (1 + e) < 1;
           n.classList.toggle('falta', S.reduccion == null || chica);
           n.textContent =
             S.reduccion == null
-              ? 'Escribí el % que querés restar. Sin ese dato no se dibuja el cuerpo.'
+              ? 'Escribí el % que querés restar, de 0 a 30. Sin ese dato no se dibuja el cuerpo.'
               : chica
                 ? 'Con esa reducción la tela no alcanza a estirar hasta tu medida. Restá menos.'
                 : 'Se aplica a los anchos de busto, cintura y cadera. Los largos no cambian.';
@@ -1922,19 +1926,16 @@
           S.estira = S.reduccion = null;
           render();
         });
-        for (const [k, max] of [
-          ['estira', 30],
-          ['reduccion', 30],
-        ])
-          $('#' + k).addEventListener('change', (e) => {
+        // El molde se redibuja mientras se escribe el %
+        for (const k of ['estira', 'reduccion']) {
+          $('#' + k).addEventListener('input', (e) => {
             const v = parseFloat(e.target.value);
-            S[k] = v >= (k === 'estira' ? 10 : 0) && v <= max ? v : null;
-            render();
+            S[k] = v >= (k === 'estira' ? 10 : 0) && v <= 30 ? v : null;
+            pintarPunto(true);
+            dibujar();
           });
-        $('#usarReduccion').addEventListener('click', (e) => {
-          S.reduccion = +e.target.dataset.r;
-          render();
-        });
+          $('#' + k).addEventListener('change', render);
+        }
         $('#opciones').addEventListener('change', (e) => {
           S.op[e.target.dataset.op] = e.target.value;
           render();
