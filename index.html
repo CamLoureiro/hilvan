@@ -1319,7 +1319,8 @@
             ['delantera', 9],
             ['trasera', 13],
           ]) {
-            const wq = ((m.cintura + h.w) / 4) * red() + 2,
+            // En tela de punto no lleva pinza, así que tampoco se suma su ancho
+            const wq = ((m.cintura + h.w) / 4) * red() + (esPunto() ? 0 : 2),
               hq = ((m.cadera + h.h) / 4) * red(),
               hd = m.alturaCadera,
               L = LARGO_FALDA[op.largo] || 58,
@@ -1331,11 +1332,13 @@
               c: '1 al doblez',
               P,
               f: true,
-              dart: [
-                [dx - 1, 0],
-                [dx, dl],
-                [dx + 1, 0],
-              ],
+              dart: esPunto()
+                ? null
+                : [
+                    [dx - 1, 0],
+                    [dx, dl],
+                    [dx + 1, 0],
+                  ],
               g: [wq * 0.12, L * 0.25, L * 0.75],
               nt: [[hq, hd]],
             });
@@ -1514,11 +1517,13 @@
                 c: '1 al doblez',
                 P: c.P,
                 f: true,
-                dart: [
-                  [dx - 1.2, c.L],
-                  [dx, c.L - 12],
-                  [dx + 1.2, c.L],
-                ],
+                dart: esPunto()
+                  ? null
+                  : [
+                      [dx - 1.2, c.L],
+                      [dx, c.L - 12],
+                      [dx + 1.2, c.L],
+                    ],
                 g: [c.bq * 0.25, c.ad, c.L - 3],
                 nt: [c.sisaMid],
               });
@@ -1765,6 +1770,15 @@
             'Probá el largo y hacé los ruedos.',
           ],
         };
+        // En tela de punto no hay pinzas: se sacan esos pasos y menciones
+        const sinPinzas = (pasos) =>
+          pasos
+            .filter((p) => !/^(Marcá y cosé|Cosé) las pinzas (de|del)/.test(p))
+            .map((p) =>
+              p
+                .replace('Cosé las pinzas traseras y armá', 'Armá')
+                .replace('haciendo coincidir costuras y pinzas', 'haciendo coincidir las costuras'),
+            );
         function instrucciones() {
           const t = tela();
           $('#antes').innerHTML = [
@@ -1773,7 +1787,9 @@
             ['Hilo', t.hi],
             ['Margen', `${fmt(t.mg)} cm (línea punteada). Ya está sumado al molde.`],
             ['Hilo recto', 'La flecha rosa de cada pieza va paralela al orillo de la tela.'],
-            ['Pinzas', 'Las líneas naranjas. Marcalas en la tela antes de separar el molde.'],
+            ...(esPunto()
+              ? [['Pinzas', 'No lleva: la tela de punto se adapta al cuerpo.']]
+              : [['Pinzas', 'Las líneas naranjas. Marcalas en la tela antes de separar el molde.']]),
             [
               'Medidas',
               'El ancho (azul) y el largo (verde) de cada pieza se miden sobre la línea de costura, sin el margen.',
@@ -1786,7 +1802,9 @@
           ]
             .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`)
             .join('');
-          $('#orden').innerHTML = PASOS[S.prenda].map((s) => `<li>${esc(s)}</li>`).join('');
+          $('#orden').innerHTML = (esPunto() ? sinPinzas(PASOS[S.prenda]) : PASOS[S.prenda])
+            .map((s) => `<li>${esc(s)}</li>`)
+            .join('');
           const c = [t.no];
           if (t.t === 'punto' && S.prenda !== 'remera')
             c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
