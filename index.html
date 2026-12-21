@@ -340,6 +340,27 @@
         text-underline-offset: 3px;
       }
     </style>
+    <style>
+      .punto {
+        margin-top: 12px;
+        padding: 12px;
+        background: var(--soft);
+        border-radius: 8px;
+      }
+      .punto input {
+        width: 100%;
+      }
+      .punto summary {
+        cursor: pointer;
+        padding: 10px 0;
+        color: var(--acc-text);
+        font-weight: 700;
+      }
+      .note.falta {
+        color: var(--acc-text);
+        font-weight: 700;
+      }
+    </style>
     <main class="wrap">
       <section class="panel" id="p-molde">
         <div class="grid">
@@ -361,6 +382,35 @@
             <label for="tela">Tela</label>
             <select id="tela"></select>
             <p class="note" id="telaNota"></p>
+            <div class="punto" id="punto" hidden>
+              <label for="estira">¿Hasta dónde llegan 10 cm de tela estirada? (cm, opcional)</label>
+              <input type="number" id="estira" min="10" max="30" step="0.1" inputmode="decimal" />
+              <p class="note" id="estiraNota"></p>
+              <label for="reduccion">Reducción (%)</label>
+              <input type="number" id="reduccion" min="0" max="30" step="0.5" inputmode="decimal" />
+              <p class="note" id="reduccionNota"></p>
+              <details>
+                <summary>Cómo medir la tela</summary>
+                <ol class="tips">
+                  <li>Marcá dos puntos separados por 10 cm, a lo ancho de la tela y lejos del borde.</li>
+                  <li>Estirá sin forzar ni deformar, y medí hasta dónde llega.</li>
+                  <li>Buscá la elasticidad en la tabla y escribí la reducción que elijas.</li>
+                </ol>
+                <p class="note">
+                  La elasticidad es cuánto estira la tela. La reducción es cuánto más chico se hace el molde. Son
+                  números distintos. Si la tela no vuelve a 10 cm al soltarla, restá menos.
+                </p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Elasticidad</th>
+                      <th>Reducción orientativa</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tablaReduccion"></tbody>
+                </table>
+              </details>
+            </div>
 
             <h3>Medidas (cm)</h3>
             <div class="meas" id="medidas"></div>
@@ -761,7 +811,7 @@
               en Drive”: van a la carpeta privada “Prendas” de tu Drive. Para eso Google te pide otro permiso, que solo
               alcanza a los archivos que crea Hilván.
             </li>
-            <li>Se usa FreeSewing (licencia MIT). Los créditos completos van en el sitio final.</li>
+            <li>El trazado de la remera sigue el método del curso de Fragor Atelier.</li>
           </ul>
         </div>
       </section>
@@ -793,6 +843,12 @@
         let token = null,
           cliente = null,
           clienteDrive = null;
+
+        // Tabla de talles de Fragor (34 a 50): el valor del primer talle cuyo contorno de busto alcanza
+        const porBusto = (busto, valores) => {
+          const i = [85, 90, 95, 100, 105, 110, 115, 120, 125].findIndex((b) => busto <= b);
+          return valores.at(i);
+        };
 
         // Medidas: nombre, cómo tomarla y estimación aproximada (solo para el prototipo)
         const M = {
@@ -832,6 +888,21 @@
             c: 'Por la espalda, de la punta de un hombro a la otra.',
             e: (m) => m.busto * 0.42,
           },
+          talleDel: {
+            n: 'Altura de talle delantero',
+            c: 'Por delante, del hombro (junto al cuello) a la cintura.',
+            e: (m) => porBusto(m.busto, [41, 42, 43, 44, 45, 46, 47, 48, 49]),
+          },
+          alturaAxila: {
+            n: 'Altura de axila',
+            c: 'En vertical, del hombro a la línea de la axila.',
+            e: (m) => porBusto(m.busto, [19, 19, 20, 20, 20.5, 20.5, 21, 21.5, 22]),
+          },
+          puno: {
+            n: 'Ancho de puño',
+            c: 'Vuelta completa del puño terminado: tiene que pasar la mano.',
+            e: () => 20,
+          },
           brazo: { n: 'Contorno de brazo', c: 'En la parte más ancha del brazo, arriba.', e: (m) => m.busto * 0.3 },
           largoManga: {
             n: 'Largo de manga',
@@ -856,10 +927,13 @@
           'busto',
           'alturaCadera',
           'talle',
+          'talleDel',
+          'alturaAxila',
           'cuello',
           'hombro',
           'brazo',
           'largoManga',
+          'puno',
           'tiro',
           'largoPantalon',
         ];
@@ -993,6 +1067,14 @@
           },
         ];
 
+        // Reducción orientativa según la elasticidad de la tela de punto: hasta qué elasticidad (%) y cuánto restar (%)
+        const REDUCCION = [
+          { d: 18, h: 25, r: 2 },
+          { d: 26, h: 50, r: 3 },
+          { d: 51, h: 75, r: 5 },
+          { d: 76, h: 100, r: 10 },
+        ];
+
         // Prendas: medidas que usan y opciones
         const PRENDAS = {
           falda: {
@@ -1002,8 +1084,9 @@
           },
           remera: {
             n: 'Remera',
-            med: ['busto', 'cuello', 'hombro', 'talle', 'brazo', 'largoManga'],
+            med: ['busto', 'cintura', 'cadera', 'talleDel', 'alturaCadera', 'alturaAxila', 'largoManga', 'puno'],
             op: {
+              calce: ['Suelta', 'Entallada'],
               escote: ['Redondo', 'En V'],
               manga: ['Corta', 'Tres cuartos', 'Larga'],
               largo: ['Corta', 'A la cadera', 'Larga'],
@@ -1030,6 +1113,9 @@
           prenda: 'falda',
           op: {},
           tela: 'popelina',
+          telaAntes: null,
+          estira: null,
+          reduccion: null,
           m: {},
           est: new Set(),
         };
@@ -1074,12 +1160,13 @@
           for (const k in op) if (!op[k].includes(S.op[k])) S.op[k] = op[k][k === 'largo' ? 1 : 0];
           for (const k in S.op) if (!op[k]) delete S.op[k];
           $('#opciones').innerHTML = opcionesHTML(S.prenda, 'o-', S.op);
-          $('#tela').innerHTML = TELAS.map(
-            (t) => `<option value="${t.id}"${t.id === S.tela ? ' selected' : ''}>${esc(t.n)}</option>`,
-          ).join('');
+          $('#tela').innerHTML = telas()
+            .map((t) => `<option value="${t.id}"${t.id === S.tela ? ' selected' : ''}>${esc(t.n)}</option>`)
+            .join('');
           const t = tela();
           $('#telaNota').textContent =
             `Tejido ${t.t === 'punto' ? 'de punto' : 'plano'} · margen de costura ${fmt(t.mg)} cm`;
+          pintarPunto();
           $('#medidas').innerHTML = ['altura', ...PRENDAS[S.prenda].med]
             .map(
               (k) =>
@@ -1088,6 +1175,43 @@
             .join('');
         }
         const tela = () => TELAS.find((t) => t.id === S.tela);
+        // La remera se traza para tejido de punto: solo ofrece esas telas y, al salir, vuelve la que estaba
+        const telas = () => (S.prenda === 'remera' ? TELAS.filter((t) => t.t === 'punto') : TELAS);
+        function ajustarTela() {
+          if (S.prenda === 'remera' && tela().t !== 'punto') {
+            S.telaAntes = S.tela;
+            S.tela = 'jersey';
+          } else if (S.prenda !== 'remera' && S.telaAntes) {
+            S.tela = S.telaAntes;
+            S.telaAntes = null;
+          }
+        }
+
+        // Tela de punto: elasticidad medida y reducción elegida a mano
+        const elasticidad = () => (S.estira >= 10 ? (S.estira - 10) / 10 : null);
+        function pintarPunto() {
+          $('#punto').hidden = S.prenda !== 'remera';
+          $('#estira').value = S.estira ?? '';
+          $('#reduccion').value = S.reduccion ?? '';
+          const e = elasticidad(),
+            pct = e == null ? null : Math.round(e * 100),
+            fila = REDUCCION.find((f) => pct <= f.h) || REDUCCION.at(-1);
+          $('#estiraNota').textContent =
+            e == null
+              ? ''
+              : pct < REDUCCION[0].d
+                ? `Elasticidad: ${pct}%. Estira poco: conviene no reducir, o elegir otra tela.`
+                : `Elasticidad: ${pct}%. Orientativo: restar ${fila.r}%.`;
+          const n = $('#reduccionNota'),
+            chica = S.reduccion != null && e != null && (1 - S.reduccion / 100) * (1 + e) < 1;
+          n.classList.toggle('falta', S.reduccion == null || chica);
+          n.textContent =
+            S.reduccion == null
+              ? 'Falta este dato: sin él no se dibuja el cuerpo.'
+              : chica
+                ? 'Con esa reducción la tela no alcanza a estirar hasta tu medida. Restá menos.'
+                : 'Se aplica a los anchos de busto, cintura y cadera. Los largos no cambian.';
+        }
         const fmt = (n) => String(+n.toFixed(1)).replace('.', ',');
 
         // ---------- Geometría ----------
@@ -1205,7 +1329,7 @@
           };
         }
 
-        function cuerpo(m, op, lado, hasta) {
+        function cuerpo(m, op, lado, L) {
           const h = holgura(),
             bq = (m.busto + h.b) / 4,
             nw = m.cuello / 6 + 0.5,
@@ -1213,19 +1337,16 @@
           const nd = del ? (op.escote === 'En V' ? 14 : 8) : 2.5,
             shw = m.hombro / 2,
             ad = m.busto / 6 + 7;
-          const L = hasta ?? m.talle + ({ Corta: 14, 'A la cadera': 21, Larga: 30 }[op.largo] || 21);
           const cuelloCurva = op.escote === 'En V' && del ? [[nw, 0]] : q([0, nd], [nw, nd], [nw, 0], 8);
           const sisa = q([shw, 4], [shw - 1.2, ad * 0.92], [bq, ad], 10);
           const P = [[0, nd], ...cuelloCurva, [shw, 4], ...sisa, [bq + 0.5, L], [0, L]];
           return { P, bq, ad, L, sisaMid: sisa[4] };
         }
-        function manga(m, op, ad) {
-          const h = holgura(),
-            w = m.brazo + h.m,
-            ch = ad * 0.6;
-          const largo =
-            { Corta: 13, 'Tres cuartos': m.largoManga * 0.6 - ch, Larga: m.largoManga - ch }[op.manga] ?? 13;
-          const tp = op.manga === 'Corta' ? 1 : w * 0.2;
+        function mangaCorta(m, ad) {
+          const w = m.brazo + holgura().m,
+            ch = ad * 0.6,
+            largo = 13,
+            tp = 1;
           const P = [
             [0, ch],
             ...q([0, ch], [w * 0.2, 0], [w / 2, 0], 8),
@@ -1236,43 +1357,113 @@
           return { n: 'Manga', c: '2', P, f: false, g: [w / 2, ch + 2, ch + largo - 2], nt: [[w / 2, 0]] };
         }
 
+        // ---------- Remera: método de Fragor para tejido de punto (cm) ----------
+        function escoteRemera(op, lado) {
+          if (lado === 'trasero') return [[0, 2], ...q([0, 2], [4.5, 2], [6, 0], 8)];
+          if (op.escote === 'En V')
+            return [
+              [0, 14],
+              [6, 0],
+            ];
+          return [[0, 9], ...q([0, 9], [6, 9], [6, 4], 8), [6, 0]];
+        }
+        function cuerpoRemera(m, op, lado) {
+          const k = 1 - S.reduccion / 100,
+            busto = (m.busto / 4) * k,
+            cintura = (m.cintura / 4) * k,
+            cadera = (m.cadera / 4) * k,
+            ax = m.alturaAxila,
+            yCin = m.talleDel,
+            yCad = yCin + m.alturaCadera,
+            // Fragor no acota la punta del hombro en la remera: se usa la del buzo, 5 cm hacia adentro
+            hombro = busto - 5,
+            L = { Corta: yCin + 10, 'A la cadera': yCad, Larga: yCad + 9 }[op.largo];
+          let costado;
+          if (op.calce === 'Entallada') {
+            const c = [[cintura, yCin], ...q([cintura, yCin], [cadera, (yCin + yCad) / 2], [cadera, yCad], 12)];
+            const i = c.findIndex((p) => p[1] >= L - 1e-6);
+            if (i < 0) costado = [...c, [cadera, L]];
+            else {
+              const [p, f] = [c[i - 1], c[i]];
+              costado = [...c.slice(0, i), [p[0] + ((L - p[1]) * (f[0] - p[0])) / (f[1] - p[1]), L]];
+            }
+          } else {
+            const x = op.largo === 'Corta' ? busto : cadera;
+            costado = q([busto, ax], [(busto + x) / 2 - 1.6, (ax + L) / 2], [x, L], 12);
+          }
+          const P = [
+            ...escoteRemera(op, lado),
+            [hombro, 2.5],
+            [hombro, ax - 5],
+            ...q([hombro, ax - 5], [hombro + 0.8, ax - 1], [busto, ax], 8),
+            ...costado,
+            [0, L],
+          ];
+          return {
+            n: `Cuerpo ${lado}`,
+            c: '1 al doblez',
+            P,
+            f: true,
+            g: [busto * 0.1, ax, L - 4],
+            nt: [[hombro, ax - 5]],
+          };
+        }
+        // Fragor dibuja media manga sobre el doblez: acá va completa, con la copa en el centro
+        function mangaRemera(m, op) {
+          const w = m.alturaAxila - 1.5,
+            copa = m.largoManga / 6,
+            total = { Corta: copa + 13, 'Tres cuartos': m.largoManga * 0.75, Larga: m.largoManga }[op.manga],
+            x = w + ((m.puno / 2 - w) * (total - copa)) / (m.largoManga - copa),
+            alto = copa + 0.5,
+            l = Math.hypot(w, alto),
+            media = [];
+          // Curva de copa: 1 cm hacia afuera en el primer cuarto de la diagonal y 1 cm hacia adentro en el tercero
+          for (let i = 0; i <= 16; i++) {
+            const t = i / 16,
+              d = Math.sin(2 * Math.PI * t);
+            media.push([w * t + (alto / l) * d, -0.5 + alto * t - (w / l) * d]);
+          }
+          const P = [
+            ...media
+              .slice(1)
+              .reverse()
+              .map(([a, b]) => [w - a, b]),
+            ...media.map(([a, b]) => [w + a, b]),
+            [w + x, total],
+            [w - x, total],
+          ];
+          return { n: 'Manga', c: '2', P, f: false, g: [w, copa + 2, total - 2], nt: [[w, -0.5]] };
+        }
+        const recorrido = (P) => P.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - P[i][0], p[1] - P[i][1]), 0);
+        const largoEscote = (op) =>
+          2 * (recorrido(escoteRemera(op, 'delantero')) + recorrido(escoteRemera(op, 'trasero')));
+        function remeraPiezas(m, op) {
+          const tira = largoEscote(op) * 0.9;
+          return [
+            ...(S.reduccion == null ? [] : ['delantero', 'trasero'].map((l) => cuerpoRemera(m, op, l))),
+            mangaRemera(m, op),
+            {
+              n: 'Vista de escote',
+              c: '1',
+              P: [
+                [0, 0],
+                [tira, 0],
+                [tira, 4],
+                [0, 4],
+              ],
+              f: false,
+              g: [tira * 0.08, 0.8, 3.2],
+              nt: [],
+            },
+          ];
+        }
+
         function trazar() {
           const m = S.m,
             op = S.op,
             p = S.prenda;
           if (p === 'falda') return [...faldaPiezas(m, op), pretina(m, 3)];
-          if (p === 'remera') {
-            const r = [];
-            let ad;
-            for (const lado of ['delantero', 'trasero']) {
-              const c = cuerpo(m, op, lado);
-              r.push({
-                n: `Cuerpo ${lado}`,
-                c: '1 al doblez',
-                P: c.P,
-                f: true,
-                g: [c.bq * 0.15, c.ad, c.L - 4],
-                nt: [c.sisaMid],
-              });
-              ad = c.ad;
-            }
-            r.push(manga(m, op, ad));
-            const cw = m.cuello * (tela().t === 'punto' ? 0.9 : 1);
-            r.push({
-              n: 'Vista de escote',
-              c: '1',
-              P: [
-                [0, 0],
-                [cw, 0],
-                [cw, 4],
-                [0, 4],
-              ],
-              f: false,
-              g: [m.cuello * 0.08, 0.8, 3.2],
-              nt: [],
-            });
-            return r;
-          }
+          if (p === 'remera') return remeraPiezas(m, op);
           if (p === 'vestido') {
             const r = [];
             let ad;
@@ -1294,7 +1485,7 @@
                 nt: [c.sisaMid],
               });
             }
-            if (op.manga === 'Corta') r.push(manga(m, { manga: 'Corta' }, ad));
+            if (op.manga === 'Corta') r.push(mangaCorta(m, ad));
             r.push(...faldaPiezas(m, { forma: 'Evasé', largo: op.largo }, 'Falda'));
             return r;
           }
@@ -1543,8 +1734,10 @@
           const c = [t.no];
           if (t.t === 'punto' && S.prenda !== 'remera')
             c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
-          if (t.t === 'plano' && S.prenda === 'remera')
-            c.push('En tela plana la remera queda menos elástica: el molde ya suma holgura en busto y manga.');
+          if (S.prenda === 'remera')
+            c.push(
+              `El escote terminado mide ${fmt(largoEscote(S.op))} cm de contorno. Antes de cortar, fijate que la tela estire lo suficiente para que pase la cabeza. Si no pasa, agrandá el escote.`,
+            );
           if (S.est.size)
             c.push(
               `Hay ${S.est.size} medida${S.est.size > 1 ? 's' : ''} estimada${S.est.size > 1 ? 's' : ''}: hacé una prueba en tela barata antes de cortar la definitiva.`,
@@ -1554,6 +1747,7 @@
         }
 
         function render() {
+          ajustarTela();
           pintarForm();
           dibujar();
           instrucciones();
@@ -1718,8 +1912,19 @@
         });
         $('#tela').addEventListener('change', (e) => {
           S.tela = e.target.value;
+          S.telaAntes = null;
+          S.estira = S.reduccion = null;
           render();
         });
+        for (const [k, max] of [
+          ['estira', 30],
+          ['reduccion', 30],
+        ])
+          $('#' + k).addEventListener('change', (e) => {
+            const v = parseFloat(e.target.value);
+            S[k] = v >= (k === 'estira' ? 10 : 0) && v <= max ? v : null;
+            render();
+          });
         $('#opciones').addEventListener('change', (e) => {
           S.op[e.target.dataset.op] = e.target.value;
           render();
@@ -1971,16 +2176,31 @@
             `<tr><td><strong>${esc(t.n)}</strong></td><td>${t.t === 'punto' ? 'Punto' : 'Plano'}</td><td>${esc(t.ag)}</td><td>${esc(t.hi)}</td><td>${esc(t.pu)}</td><td>${fmt(t.mg)} cm</td><td>${esc(t.no)}</td></tr>`,
         ).join('');
 
+        $('#tablaReduccion').innerHTML = REDUCCION.map(
+          (f) => `<tr><td>${f.d} a ${f.h}%</td><td>${f.r}%</td></tr>`,
+        ).join('');
+
         // Conserva la elección del modo demo si la página se recarga (nunca el acceso ni medidas del Sheet)
         function guardar() {
           if (!S.auth)
-            window.claude?.hot?.snapshot?.(() => ({ persona: S.persona, prenda: S.prenda, op: S.op, tela: S.tela }));
+            window.claude?.hot?.snapshot?.(() => ({
+              persona: S.persona,
+              prenda: S.prenda,
+              op: S.op,
+              tela: S.tela,
+              telaAntes: S.telaAntes,
+              estira: S.estira,
+              reduccion: S.reduccion,
+            }));
         }
         function iniciar(d = {}) {
           if (DEMO.some((p) => p.id === d.persona)) S.persona = d.persona;
           if (PRENDAS[d.prenda]) S.prenda = d.prenda;
           if (d.op) S.op = { ...d.op };
           if (TELAS.some((t) => t.id === d.tela)) S.tela = d.tela;
+          if (TELAS.some((t) => t.id === d.telaAntes)) S.telaAntes = d.telaAntes;
+          if (d.estira >= 10) S.estira = d.estira;
+          if (d.reduccion >= 0 && d.reduccion !== null) S.reduccion = d.reduccion;
           cargar();
           pintarAuth();
           render();
