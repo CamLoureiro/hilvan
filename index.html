@@ -2149,8 +2149,14 @@
             ...opciones,
             headers: { ...opciones.headers, Authorization: 'Bearer ' + token },
           });
-          if (!r.ok) throw new Error(`Drive respondió con el error ${r.status}`);
-          return r;
+          if (r.ok) return r;
+          // Google responde 403 por motivos distintos: se distinguen por el detalle
+          const texto = JSON.stringify(await r.json().catch(() => ({})));
+          if (/accessNotConfigured|SERVICE_DISABLED/.test(texto))
+            throw new Error('falta activar Google Drive API en Google Cloud');
+          if (/insufficient/i.test(texto))
+            throw new Error('falta el permiso de Drive: destildá la opción y volvé a tildarla');
+          throw new Error(`Drive respondió con el error ${r.status}`);
         }
         const enJSON = (datos) => ({
           method: 'POST',
