@@ -296,6 +296,10 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0 10px;
       }
+      /* Si queda una sola opción en la última fila, usa todo el ancho */
+      .opts > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
       .meas {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 92px;
@@ -383,6 +387,11 @@
               <option value="pantalon">Pantalón</option>
             </select>
             <div class="opts" id="opciones"></div>
+            <div id="tajo" hidden>
+              <label for="largoTajo">Largo del tajo (cm)</label>
+              <input type="number" id="largoTajo" min="1" step="0.5" inputmode="decimal" />
+              <p class="note" id="tajoNota"></p>
+            </div>
 
             <label for="tela">Tela</label>
             <select id="tela"></select>
@@ -680,6 +689,10 @@
                 Hilván todavía no dibuja esa prenda. Por ahora podés hacer vestidos, faldas, remeras y pantalones.
               </p>
               <div class="opts" id="dOpciones"></div>
+              <div id="dTajo" hidden>
+                <label for="dLargoTajo">Largo del tajo (cm)</label>
+                <input type="number" id="dLargoTajo" min="1" step="0.5" inputmode="decimal" />
+              </div>
               <label for="dPersona">¿Para quién es?</label>
               <select id="dPersona"></select>
               <label class="check"><input type="checkbox" id="guardarDrive" /> Guardar en Drive</label>
@@ -1093,7 +1106,11 @@
           falda: {
             n: 'Falda',
             med: ['cintura', 'cadera', 'alturaCadera'],
-            op: { forma: ['Recta', 'Evasé'], largo: ['Mini', 'Rodilla', 'Midi'] },
+            op: {
+              forma: ['Recta', 'Evasé'],
+              largo: ['Mini', 'Rodilla', 'Midi'],
+              tajo: ['Sin tajo', 'Adelante al centro', 'Atrás al centro', 'Al costado'],
+            },
           },
           remera: {
             n: 'Remera',
@@ -1139,6 +1156,7 @@
           telaAntes: null,
           estira: null,
           reduccion: null,
+          largoTajo: null,
           m: {},
           est: new Set(),
         };
@@ -1190,6 +1208,7 @@
           $('#telaNota').textContent =
             `Tejido ${t.t === 'punto' ? 'de punto' : 'plano'} · margen de costura ${fmt(t.mg)} cm`;
           pintarPunto();
+          pintarTajo();
           $('#medidas').innerHTML = ['altura', ...PRENDAS[S.prenda].med]
             .map(
               (k) =>
@@ -1238,6 +1257,23 @@
               : chica
                 ? 'Con esa reducción la tela no alcanza a estirar hasta tu medida. Restá menos.'
                 : 'Se aplica a los anchos de busto, cintura y cadera. Los largos no cambian.';
+        }
+        // Tajo de la falda: la posición se elige y el largo se escribe a mano
+        const llevaTajo = () => S.prenda === 'falda' && S.op.tajo !== 'Sin tajo';
+        // Empieza al menos 5 cm por debajo de la cadera, para no abrir la zona más ajustada
+        const maxTajo = () => Math.floor(LARGO_FALDA[S.op.largo] - S.m.alturaCadera - 5);
+        const aLargoTajo = (v) => (parseFloat(v) >= 1 ? parseFloat(v) : null);
+        const tajoListo = () => llevaTajo() && S.largoTajo != null && S.largoTajo <= maxTajo();
+        function pintarTajo(escribiendo) {
+          $('#tajo').hidden = !llevaTajo();
+          if (!llevaTajo()) return;
+          if (!escribiendo) $('#largoTajo').value = S.largoTajo ?? '';
+          $('#tajoNota').classList.toggle('falta', !tajoListo());
+          $('#tajoNota').textContent = tajoListo()
+            ? 'Se mide desde el ruedo hacia arriba.'
+            : S.largoTajo == null
+              ? `Escribí el largo, de 1 a ${maxTajo()} cm. Sin ese dato, el molde sale sin tajo.`
+              : `Es muy largo para esta falda: puede medir hasta ${maxTajo()} cm. Por ahora, el molde sale sin tajo.`;
         }
         const fmt = (n) => String(+n.toFixed(1)).replace('.', ',');
 
@@ -1311,6 +1347,25 @@
         const red = () => (esPunto() ? 1 - S.reduccion / 100 : 1);
         const LARGO_FALDA = { Mini: 42, Rodilla: 58, Midi: 74 };
 
+        // Vista del tajo: 4 cm, como en la falda tubo de Fragor
+        const VISTA_TAJO = 4;
+        // Agrega la vista a la línea de corte. El tajo va de a (arriba) a b (ruedo) y n apunta hacia afuera de la pieza
+        function conVista(corte, P, { a, b, n }, mg) {
+          const mas = (p, d) => [p[0] + n[0] * d, p[1] + n[1] * d],
+            i = P.indexOf(b),
+            // La vista baja en línea con el tajo hasta el margen del ruedo
+            [x, y] = mas(b, VISTA_TAJO),
+            k = (corte[i][1] - y) / (b[1] - a[1]),
+            abajo = [x + (b[0] - a[0]) * k, corte[i][1]],
+            arriba = [mas(a, mg), mas(a, VISTA_TAJO)];
+          return [
+            ...corte.slice(0, i),
+            // Al centro el contorno sube por el tajo; al costado, baja
+            ...(i === P.length - 1 ? [abajo, ...arriba.reverse()] : [...arriba, abajo]),
+            ...corte.slice(i + 1),
+          ];
+        }
+
         function faldaPiezas(m, op, nombre) {
           const h = holgura(),
             ev = op.forma === 'Evasé';
@@ -1326,12 +1381,25 @@
               L = LARGO_FALDA[op.largo] || 58,
               fl = ev ? L * 0.12 : -0.5;
             const P = [[0, 0], [wq, -1.2], ...q([wq, -1.2], [hq, hd * 0.3], [hq, hd], 8), [hq + fl, L], [0, L]];
-            const dx = wq * 0.5;
+            const dx = wq * 0.5,
+              alCentro = op.tajo === (lado === 'delantera' ? 'Adelante al centro' : 'Atrás al centro');
+            let tajo = null;
+            if (!nombre && tajoListo()) {
+              const b = P.at(alCentro ? -1 : -2);
+              if (alCentro) tajo = { a: [0, L - S.largoTajo], b, n: [-1, 0] };
+              else if (op.tajo === 'Al costado') {
+                const l = Math.hypot(fl, L - hd),
+                  u = [fl / l, (L - hd) / l];
+                tajo = { a: [b[0] - u[0] * S.largoTajo, b[1] - u[1] * S.largoTajo], b, n: [u[1], -u[0]] };
+              }
+            }
+            const partida = tajo && alCentro;
             out.push({
               n: `${nombre || 'Falda'} ${lado}`,
-              c: '1 al doblez',
+              c: partida ? '2 en espejo' : '1 al doblez',
               P,
-              f: true,
+              f: !partida,
+              tajo,
               dart: esPunto()
                 ? null
                 : [
@@ -1339,7 +1407,7 @@
                     [dx, dl],
                     [dx + 1, 0],
                   ],
-              g: [wq * 0.12, L * 0.25, L * 0.75],
+              g: [wq * (partida ? 0.3 : 0.12), L * 0.25, L * 0.75],
               nt: [[hq, hd]],
             });
           }
@@ -1599,11 +1667,14 @@
               y += rowH + gap + 6;
               rowH = 0;
             }
-            pz.ox = x - minx + pad;
+            // Lugar para la vista del tajo, a la izquierda (centro) o a la derecha (costado)
+            const vista = pz.tajo ? VISTA_TAJO : 0;
+            pz.vd = pz.f ? vista : 0;
+            pz.ox = x - minx + pad + vista - pz.vd;
             pz.oy = y - miny + pad + 5 + E;
             pz.w = w;
             pz.h = h;
-            x += w + pad * 2 + E + gap;
+            x += w + pad * 2 + E + gap + vista;
             rowH = Math.max(rowH, h + pad * 2 + E);
             W = Math.max(W, x);
           }
@@ -1611,7 +1682,8 @@
             fs = Math.max(1.8, W / 70);
           const T = (P, o) => P.map(([a, b]) => `${(a + o.ox).toFixed(2)},${(b + o.oy).toFixed(2)}`).join(' ');
           for (const pz of piezas) {
-            const al = margen(pz.P, mg, pz.f);
+            let al = margen(pz.P, mg, pz.f);
+            if (pz.tajo) al = conVista(al, pz.P, pz.tajo, mg);
             g.push(
               `<polygon points="${T(al, pz)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`,
             );
@@ -1654,7 +1726,7 @@
               y1 = y0 + pz.h,
               t = fs * 0.4,
               ya = y0 - mg - 2.5,
-              xl = x1 + mg + 2.5,
+              xl = x1 + mg + 2.5 + pz.vd,
               linea = (d, c) =>
                 `<path d="${d}" fill="none" stroke="var(--${c})" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
             g.push(
@@ -1663,6 +1735,25 @@
               linea(`M${xl} ${y0}V${y1}M${xl - t} ${y0}H${xl + t}M${xl - t} ${y1}H${xl + t}`, 'alto'),
               `<text x="${xl + fs * 0.35}" y="${(y0 + y1) / 2}" font-size="${fs * 0.8}" font-weight="700" fill="var(--alto)" text-anchor="middle" transform="rotate(90 ${xl + fs * 0.35} ${(y0 + y1) / 2})">${fmt(pz.altoReal ?? pz.h)} cm</text>`,
             );
+            if (pz.tajo) {
+              // Largo del tajo en verde, del lado de adentro, y nombre de la vista
+              const { a: ta, b: tb, n: tn } = pz.tajo,
+                mover = (p, d) => [p[0] + tn[0] * d + pz.ox, p[1] + tn[1] * d + pz.oy],
+                [i0, i1, j0, j1] = [mover(ta, -0.9 - t), mover(ta, -0.9 + t), mover(tb, -0.9 - t), mover(tb, -0.9 + t)],
+                [k0, k1] = [mover(ta, -0.9), mover(tb, -0.9)],
+                medio = [(ta[0] + tb[0]) / 2, (ta[1] + tb[1]) / 2],
+                giro = (Math.atan2(tb[1] - ta[1], tb[0] - ta[0]) * 180) / Math.PI + (pz.f ? 0 : 180),
+                texto = (d, tam, color, peso, s) => {
+                  const [X, Y] = mover(medio, d);
+                  return `<text x="${X}" y="${Y}" font-size="${tam}" font-weight="${peso}" fill="var(--${color})" text-anchor="middle" dominant-baseline="central" transform="rotate(${giro} ${X} ${Y})">${s}</text>`;
+                };
+              g.push(
+                linea(`M${k0}L${k1}M${i0}L${i1}M${j0}L${j1}`, 'alto'),
+                texto(-1.4 - fs * 0.5, fs * 0.8, 'alto', 700, `Tajo ${fmt(S.largoTajo)} cm`),
+              );
+              if (S.largoTajo >= fs * 6)
+                g.push(texto(VISTA_TAJO / 2, fs * 0.7, 'muted', 400, `Vista ${VISTA_TAJO} cm`));
+            }
             if (pz.hombro) {
               const [[ax, ay], [bx, by]] = pz.hombro,
                 l = Math.hypot(bx - ax, by - ay),
@@ -1779,6 +1870,33 @@
                 .replace('Cosé las pinzas traseras y armá', 'Armá')
                 .replace('haciendo coincidir costuras y pinzas', 'haciendo coincidir las costuras'),
             );
+        // Pasos de la falda con tajo
+        function conTajo(pasos) {
+          const vista =
+            'Planchá la vista del tajo hacia adentro, de los dos lados, y pespunteala o cosela a mano por el revés.';
+          if (S.op.tajo === 'Al costado')
+            return pasos.flatMap((p) =>
+              p.startsWith('Uní delantera y trasera')
+                ? [
+                    'Terminá los bordes de la vista del tajo con overlock o zigzag.',
+                    p.replace('por un costado', 'por un costado, desde la cintura hasta donde empieza el tajo'),
+                  ]
+                : p.startsWith('Cerrá el resto del costado')
+                  ? ['Cerrá el resto del costado hasta donde empieza el tajo y planchá las costuras abiertas.', vista]
+                  : [p],
+            );
+          const lado = S.op.tajo === 'Adelante al centro' ? 'delantera' : 'trasera';
+          return pasos.flatMap((p) =>
+            p.startsWith('Uní delantera y trasera')
+              ? [
+                  'Terminá los bordes del centro y de la vista del tajo con overlock o zigzag.',
+                  `Uní las dos mitades de la ${lado} por el centro, desde la cintura hasta donde empieza el tajo. Reforzá ese punto con unas puntadas hacia atrás.`,
+                  vista,
+                  p,
+                ]
+              : [p],
+          );
+        }
         function instrucciones() {
           const t = tela();
           $('#antes').innerHTML = [
@@ -1799,12 +1917,22 @@
               'Las marcas cortas sobre el margen. Cortá muescas de 3 mm hacia afuera para unir las piezas en el punto exacto.',
             ],
             ['Doblez', 'Las piezas "al doblez" se apoyan sobre la tela doblada, con la línea rosa sobre el doblez.'],
+            ...(tajoListo()
+              ? [
+                  [
+                    'Tajo',
+                    `La vista son los ${VISTA_TAJO} cm que sobresalen al lado del tajo. Ya está sumada a la línea punteada.` +
+                      (S.op.tajo === 'Al costado'
+                        ? ' Está en los dos costados: si querés un solo tajo, en el otro costado cortá con el margen común y cosé hasta el ruedo.'
+                        : ' Esa pieza no va al doblez: se cortan dos, en espejo.'),
+                  ],
+                ]
+              : []),
           ]
             .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`)
             .join('');
-          $('#orden').innerHTML = (esPunto() ? sinPinzas(PASOS[S.prenda]) : PASOS[S.prenda])
-            .map((s) => `<li>${esc(s)}</li>`)
-            .join('');
+          const pasos = esPunto() ? sinPinzas(PASOS[S.prenda]) : PASOS[S.prenda];
+          $('#orden').innerHTML = (tajoListo() ? conTajo(pasos) : pasos).map((s) => `<li>${esc(s)}</li>`).join('');
           const c = [t.no];
           if (t.t === 'punto' && S.prenda !== 'remera')
             c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
@@ -1822,6 +1950,7 @@
 
         // Rehace el molde sin tocar el formulario, para no perder el campo en el que se está escribiendo
         function actualizar() {
+          pintarTajo(true);
           dibujar();
           instrucciones();
           guardar();
@@ -2007,6 +2136,15 @@
             actualizar();
           });
         }
+        $('#largoTajo').addEventListener('input', (e) => {
+          S.largoTajo = aLargoTajo(e.target.value);
+          pintarTajo(true);
+          dibujar();
+        });
+        $('#largoTajo').addEventListener('change', () => {
+          pintarTajo();
+          actualizar();
+        });
         $('#opciones').addEventListener('change', (e) => {
           S.op[e.target.dataset.op] = e.target.value;
           render();
@@ -2137,10 +2275,16 @@
               : '');
           pintarPrenda();
         }
+        function pintarTajoFoto() {
+          const s = $('#d-tajo');
+          $('#dTajo').hidden = !s || s.value === 'Sin tajo';
+        }
         function pintarPrenda() {
           const v = $('#dPrenda').value;
           $('#dOtra').hidden = v !== 'otra';
           $('#dOpciones').innerHTML = PRENDAS[v] ? opcionesHTML(v, 'd-') : '';
+          $('#dLargoTajo').value = '';
+          pintarTajoFoto();
           $('#usar').disabled = !PRENDAS[v];
         }
         // La carga es solo con sesión iniciada
@@ -2218,9 +2362,11 @@
             await drive(r.headers.get('Location'), { method: 'PUT', body: a.blob });
             a.guardado = true;
           }
+          return carpeta;
         }
 
         $('#dPrenda').addEventListener('change', pintarPrenda);
+        $('#dOpciones').addEventListener('change', pintarTajoFoto);
         $('#archivos').addEventListener('change', (e) => {
           const fs = [...e.target.files];
           // Se vacía para poder elegir dos veces los mismos archivos
@@ -2235,8 +2381,9 @@
             $('#usar').disabled = true;
             $('#driveMsg').textContent = 'Guardando en Drive…';
             const n = tanda;
+            let carpeta;
             try {
-              await guardarEnDrive(archivos, $('#dPrenda').selectedOptions[0].text);
+              carpeta = await guardarEnDrive(archivos, $('#dPrenda').selectedOptions[0].text);
             } catch (e) {
               if (n !== tanda) return;
               $('#usar').disabled = false;
@@ -2245,11 +2392,18 @@
               return;
             }
             if (n !== tanda) return;
-            msg('Archivos guardados en tu Drive, en la carpeta “Prendas”.');
+            const link = document.createElement('a');
+            link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(carpeta)}`;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = 'Abrir la carpeta “Prendas”';
+            msg('Archivos guardados en tu Drive. ');
+            $('#authMsg').append(link);
           }
           S.prenda = $('#dPrenda').value;
           S.op = {};
           document.querySelectorAll('#dOpciones select').forEach((s) => (S.op[s.dataset.op] = s.value));
+          S.largoTajo = aLargoTajo($('#dLargoTajo').value);
           S.persona = $('#dPersona').value;
           cargar();
           render();
@@ -2282,6 +2436,7 @@
               telaAntes: S.telaAntes,
               estira: S.estira,
               reduccion: S.reduccion,
+              largoTajo: S.largoTajo,
             }));
         }
         function iniciar(d = {}) {
@@ -2292,6 +2447,7 @@
           if (TELAS.some((t) => t.id === d.telaAntes)) S.telaAntes = d.telaAntes;
           if (d.estira >= 10) S.estira = d.estira;
           if (d.reduccion >= 0 && d.reduccion !== null) S.reduccion = d.reduccion;
+          if (d.largoTajo >= 1) S.largoTajo = d.largoTajo;
           cargar();
           pintarAuth();
           render();
