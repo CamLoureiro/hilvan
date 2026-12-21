@@ -1213,7 +1213,7 @@
         // Tela de punto: elasticidad medida y reducción elegida a mano
         const elasticidad = () => (S.estira >= 10 ? (S.estira - 10) / 10 : null);
         function pintarPunto(escribiendo) {
-          $('#punto').hidden = S.prenda !== 'remera';
+          $('#punto').hidden = !esPunto();
           // Mientras se escribe no se pisa lo que hay en los campos
           if (!escribiendo) {
             $('#estira').value = S.estira ?? '';
@@ -1234,7 +1234,7 @@
           n.classList.toggle('falta', S.reduccion == null || chica);
           n.textContent =
             S.reduccion == null
-              ? 'Escribí el % que querés restar, de 0 a 30. Sin ese dato no se dibuja el cuerpo.'
+              ? `Escribí el % que querés restar, de 0 a 30. Sin ese dato no se dibuja ${S.prenda === 'remera' ? 'el cuerpo' : 'el molde'}.`
               : chica
                 ? 'Con esa reducción la tela no alcanza a estirar hasta tu medida. Restá menos.'
                 : 'Se aplica a los anchos de busto, cintura y cadera. Los largos no cambian.';
@@ -1304,8 +1304,11 @@
         // ---------- Trazados simplificados (cm) ----------
         function holgura() {
           const p = tela().t === 'punto';
-          return { b: p ? 0 : 8, w: p ? 0 : 2, h: p ? -2 : 4, m: p ? 2 : 6 };
+          return { b: p ? 0 : 8, w: p ? 0 : 2, h: p ? 0 : 4, m: p ? 2 : 6 };
         }
+        // En tela de punto, los anchos de busto, cintura y cadera se achican con el % elegido
+        const esPunto = () => tela().t === 'punto';
+        const red = () => (esPunto() ? 1 - S.reduccion / 100 : 1);
         const LARGO_FALDA = { Mini: 42, Rodilla: 58, Midi: 74 };
 
         function faldaPiezas(m, op, nombre) {
@@ -1316,8 +1319,8 @@
             ['delantera', 9],
             ['trasera', 13],
           ]) {
-            const wq = (m.cintura + h.w) / 4 + 2,
-              hq = (m.cadera + h.h) / 4,
+            const wq = ((m.cintura + h.w) / 4) * red() + 2,
+              hq = ((m.cadera + h.h) / 4) * red(),
               hd = m.alturaCadera,
               L = LARGO_FALDA[op.largo] || 58,
               fl = ev ? L * 0.12 : -0.5;
@@ -1358,7 +1361,7 @@
 
         function cuerpo(m, op, lado, L) {
           const h = holgura(),
-            bq = (m.busto + h.b) / 4,
+            bq = ((m.busto + h.b) / 4) * red(),
             nw = m.cuello / 6 + 0.5,
             del = lado === 'delantero';
           const nd = del ? (op.escote === 'En V' ? 14 : 8) : 2.5,
@@ -1495,6 +1498,8 @@
           const m = S.m,
             op = S.op,
             p = S.prenda;
+          // Sin el % de reducción, en tela de punto no se dibuja (la remera muestra igual la manga)
+          if (esPunto() && S.reduccion == null && p !== 'remera') return [];
           if (p === 'falda') return [...faldaPiezas(m, op), pretina(m, 3)];
           if (p === 'remera') return remeraPiezas(m, op);
           if (p === 'vestido') {
@@ -1530,8 +1535,8 @@
             ['trasero', 1 / 8, 1],
           ]) {
             const e = m.cadera * ef,
-              hq = (m.cadera + h.h) / 4 + ex,
-              wq = (m.cintura + h.w) / 4 + ex * 1.5,
+              hq = ((m.cadera + h.h) / 4) * red() + ex,
+              wq = ((m.cintura + h.w) / 4) * red() + ex * 1.5,
               T = m.tiro,
               hd = m.alturaCadera;
             const L = m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
@@ -1556,8 +1561,17 @@
 
         // ---------- Dibujo ----------
         function dibujar() {
-          const piezas = trazar(),
-            mg = tela().mg,
+          const piezas = trazar();
+          if (!piezas.length) {
+            const svg = $('#svg');
+            svg.setAttribute('viewBox', '0 0 100 24');
+            svg.innerHTML =
+              '<text x="50" y="13" font-size="3.6" fill="var(--acc-text)" font-weight="700" text-anchor="middle">Escribí el % de reducción de la tela para ver el molde.</text>';
+            $('#piezas').innerHTML = '';
+            $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
+            return;
+          }
+          const mg = tela().mg,
             pad = mg + 3,
             // Espacio extra arriba y a la derecha para las medidas de cada pieza
             E = 5,
