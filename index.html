@@ -1684,7 +1684,7 @@
         const GAJOS = { '6 gajos': 6, '8 gajos': 8 };
         const opcionesDe = (prenda, sel) => {
           const op = PRENDAS[prenda].op;
-          return sel?.forma === 'Plato' || GAJOS[sel?.forma]
+          return prenda === 'falda' && (sel?.forma === 'Plato' || GAJOS[sel?.forma])
             ? { ...op, tajo: op.tajo.filter((t) => !t.endsWith('al centro')) }
             : op;
         };
