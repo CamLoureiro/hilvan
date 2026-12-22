@@ -1634,12 +1634,19 @@
               'alturaAxila',
               'largoManga',
               'puno',
+              'torax',
+              'talle',
+              'altBusto',
+              'sepBusto',
+              'anchoEspalda',
             ],
             op: {
               calce: ['Suelta', 'Entallada'],
               escote: ['Redondo', 'En V', 'Cuadrado', 'Hombros descubiertos', 'Halter'],
               manga: ['Corta', 'Tres cuartos', 'Larga', 'Sin mangas'],
               largo: ['Crop top', 'Corta', 'A la cadera', 'Remerón'],
+              pinza: ['Hombro', 'Costado', 'Sisa', 'Escote', 'Solo cintura', 'Corte princesa'],
+              pinzaEspalda: ['Cuello', 'Hombro', 'Solo cintura', 'Sin pinzas', 'Corte princesa'],
               tajo: ['Sin tajo', 'Atrás al centro', 'Al costado'],
             },
           },
@@ -1718,21 +1725,42 @@
 
         // La falda plato y la de gajos no tienen costura al centro: el tajo solo puede ir al costado
         const GAJOS = { '6 gajos': 6, '8 gajos': 8 };
+        // Pinzas de la remera: solo en tela plana. Sin hombro no hay de dónde sacar algunas
+        function pinzasDe(sel) {
+          if (S.prenda !== 'remera' || esPunto()) return { pinza: undefined, pinzaEspalda: undefined };
+          const { pinza, pinzaEspalda } = PRENDAS.remera.op,
+            sinHombro = ['Hombros descubiertos', 'Halter'].includes(sel?.escote),
+            // Sin entallar, la espalda no lleva pinza de cintura
+            abajo = sel?.calce === 'Entallada' ? 'Solo cintura' : 'Sin pinzas';
+          return {
+            pinza: sinHombro ? ['Costado', 'Solo cintura'] : pinza,
+            pinzaEspalda: sinHombro
+              ? [abajo]
+              : pinzaEspalda.filter((p) => !['Solo cintura', 'Sin pinzas'].includes(p) || p === abajo),
+          };
+        }
         const opcionesDe = (prenda, sel) => {
-          const op = PRENDAS[prenda].op;
+          let op = PRENDAS[prenda].op;
           // El halter no lleva mangas
           const halter = prenda in { remera: 1, vestido: 1 } && sel?.escote === 'Halter',
             // En el vestido, la plato se corta al doblez y sí tiene centro
             sinCentro = op.forma && ((prenda === 'falda' && sel?.forma === 'Plato') || GAJOS[sel?.forma]);
+          if (prenda === 'remera') op = { ...op, ...pinzasDe(sel) };
           return {
             ...op,
             ...(halter ? { manga: ['Sin mangas'] } : {}),
             ...(sinCentro ? { tajo: op.tajo.filter((t) => !t.endsWith('al centro')) } : {}),
           };
         };
+        const TITULOS = {
+          vestidoforma: 'Falda',
+          remerapinza: 'Pinza de busto',
+          remerapinzaEspalda: 'Pinza de espalda',
+        };
         function opcionesHTML(prenda, pref, sel) {
-          const titulo = (k) => (prenda === 'vestido' && k === 'forma' ? 'Falda' : k[0].toUpperCase() + k.slice(1));
+          const titulo = (k) => TITULOS[prenda + k] || k[0].toUpperCase() + k.slice(1);
           return Object.entries(opcionesDe(prenda, sel))
+            .filter(([, v]) => v)
             .map(
               ([k, v]) =>
                 `<div><label for="${pref}${k}">${titulo(k)}</label><select id="${pref}${k}" data-op="${k}">${v.map((o) => `<option${sel && sel[k] === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`,
@@ -1752,7 +1780,7 @@
           $('#prenda').value = S.prenda;
           const op = opcionesDe(S.prenda, S.op);
           for (const k in op)
-            if (!op[k].includes(S.op[k]))
+            if (op[k] && !op[k].includes(S.op[k]))
               S.op[k] = op[k][k === 'largo' ? Math.max(1, op[k].indexOf('A la cadera')) : 0];
           for (const k in S.op) if (!op[k]) delete S.op[k];
           $('#opciones').innerHTML = opcionesHTML(S.prenda, 'o-', S.op);
@@ -1788,7 +1816,7 @@
               !(sinMangas() && ['largoManga', 'puno'].includes(k)) &&
               // El corpiño para tejido plano ubica la pinza con el largo de hombro, aunque no lleve mangas
               !(k === 'largoHombro' && sinMangas() && esPunto()) &&
-              !(esVestido() && (esPunto() ? SOLO_PLANO : ['alturaAxila']).includes(k)),
+              !((esVestido() || esRemera()) && (esPunto() ? SOLO_PLANO : ['alturaAxila']).includes(k)),
           ),
           ...((esRemera() || esVestido()) && S.op.escote === 'Halter' ? ['cuello'] : []),
           // La falda larga llega al piso: usa la misma medida que el pantalón
@@ -1796,8 +1824,8 @@
         ];
         const SOLO_PLANO = ['torax', 'talle', 'altBusto', 'sepBusto', 'anchoEspalda'];
         const tela = () => TELAS.find((t) => t.id === S.tela);
-        // La remera se traza para tejido de punto: solo ofrece esas telas y, al salir, vuelve la que estaba
-        const telas = () => TELAS.filter((t) => !t.guia && (S.prenda !== 'remera' || t.t === 'punto'));
+        const telas = () => TELAS.filter((t) => !t.guia);
+        // La remera empieza en tela de punto (se puede cambiar) y, al salir, vuelve la que estaba
         function ajustarTela() {
           if (S.prenda === 'remera' && tela().t !== 'punto') {
             S.telaAntes = S.tela;
@@ -1852,8 +1880,8 @@
         const saleDeCintura = () => !conElastico() && (esPlato() || esSector() || esFruncida());
         const esRemera = () => S.prenda === 'remera';
         const sinMangas = () => S.op.manga === 'Sin mangas';
-        // En tela plana, el vestido se abre con un cierre en el centro de la espalda
-        const cierreEspalda = () => esVestido() && !esPunto();
+        // En tela plana, el vestido y la remera se abren con un cierre en el centro de la espalda
+        const cierreEspalda = () => (esVestido() || esRemera()) && !esPunto();
         const llevaTajo = () => (llevaFalda() || esRemera()) && S.op.tajo !== 'Sin tajo';
         // En la falda empieza al menos 5 cm por debajo de la cadera, para no abrir la zona más ajustada.
         // En la remera, 10 cm por debajo de la axila
@@ -1870,7 +1898,8 @@
             op.largo
           ];
         };
-        const minLargo = () => Math.ceil(esRemera() ? S.m.alturaAxila + 12 : S.m.alturaCadera + 5);
+        const minLargo = () =>
+          Math.ceil(esRemera() ? (esPunto() ? S.m.alturaAxila + 12 : S.m.talleDel) : S.m.alturaCadera + 5);
         const largoPrenda = () => (S.largoPrenda >= minLargo() ? S.largoPrenda : largoBase());
         function pintarLargo(escribiendo) {
           $('#bloqueLargo').hidden = !llevaFalda() && !esRemera();
@@ -1880,7 +1909,7 @@
           const corto = S.largoPrenda != null && S.largoPrenda < minLargo();
           $('#largoNota').classList.toggle('falta', corto);
           $('#largoNota').textContent = corto
-            ? `Tiene que medir al menos ${minLargo()} cm para pasar la ${esRemera() ? 'axila' : 'cadera'}. Por ahora, el molde usa ${fmt(largoBase())} cm.`
+            ? `Tiene que medir al menos ${minLargo()} cm para ${esRemera() ? (esPunto() ? 'pasar la axila' : 'llegar a la cintura') : 'pasar la cadera'}. Por ahora, el molde usa ${fmt(largoBase())} cm.`
             : `${esRemera() ? 'Desde el hombro, junto al cuello' : `Desde la cintura${esVestido() ? '' : ', sin contar la pretina'}`}. Podés cambiarlo.`;
         }
         // Holgura en tejido plano: se suma a cada cuarto de cadera (y de busto, en el vestido). La cintura va justa
@@ -1889,9 +1918,17 @@
           if ($('#bloqueHolgura').hidden) return;
           if (!escribiendo) $('#holgura').value = S.holgura;
           const g = HOLGURA[tela().gr],
-            donde = !esVestido() ? 'de cadera' : saleDeCintura() ? 'de busto' : 'de busto y de cadera';
+            donde = esRemera()
+              ? S.op.calce === 'Entallada'
+                ? 'de busto, cintura y cadera'
+                : 'de busto y de cadera'
+              : !esVestido()
+                ? 'de cadera'
+                : saleDeCintura()
+                  ? 'de busto'
+                  : 'de busto y de cadera';
           $('#holguraNota').textContent =
-            `Se suma a cada cuarto ${donde}: ${fmt(S.holgura * 4)} cm en todo el contorno. ${conElastico() ? 'La cintura se ajusta con el elástico.' : 'La cintura va justa.'}`;
+            `Se suma a cada cuarto ${donde}: ${fmt(S.holgura * 4)} cm en todo el contorno. ${esRemera() ? '' : conElastico() ? 'La cintura se ajusta con el elástico.' : 'La cintura va justa.'}`;
           $('#holguraReco').textContent =
             `Recomendación para ${tela().n}: de ${fmt(g.d)} a ${fmt(g.h)} cm por cuarto, porque ${g.p}. Es orientativa: el molde usa lo que escribas.`;
         }
@@ -2320,76 +2357,145 @@
             t = Math.min(Math.max((y - a[1]) / (b[1] - a[1] || 1), 0), 1);
           return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...sisa.slice(i)];
         }
-        function corpinoPlano(m, op, lado) {
+        // Corpiño hasta la cintura o, con baja, cuerpo de remera que sigue baja cm por debajo.
+        // Devuelve las piezas y, sin pinzas ni margen, el escote y la sisa
+        function corpinoPlano(m, op, lado, baja = 0) {
           const del = lado === 'delantero',
             alto = del ? m.talleDel : m.talle,
+            fin = alto + baja,
             yAx = alto - m.talle / 2,
             guia = yAx - m.talle / 6,
             xSisa = del ? m.busto / 2 - m.anchoEspalda / 2 - anchoAxila(m) : m.anchoEspalda / 2,
             xAx = m.busto / 4 + S.holgura,
-            pz = pinzaEntalle(m),
-            xPz = pinzaCorpino(m),
+            entallado = op.calce !== 'Suelta',
+            pz = entallado ? pinzaEntalle(m) : 0,
+            xc = m.sepBusto / 2,
             sin = op.manga === 'Sin mangas',
             descubierto = op.escote === 'Hombros descubiertos',
             bajo = descubierto || op.escote === 'Halter',
-            // Cuello y línea de hombro
             cu = del ? [m.anchoEspalda / 6, 0] : [m.anchoEspalda / 4 - 1, -2],
             caida = del ? [xSisa, 6] : [xSisa, 2],
-            curvaSisa = (p) => [
-              p,
-              ...q(p, [xSisa, (p[1] + guia) / 2], [xSisa, guia], 8),
-              ...q([xSisa, guia], [xSisa, yAx], [xAx, yAx], 10),
-            ],
-            apice = [m.sepBusto / 2, m.altBusto],
-            pinzas = [];
-          let h1 = hacia(cu, caida, m.largoHombro),
-            hombro = [h1],
-            sisa,
-            // Mueve lo que queda del lado del costado cuando la pinza de hombro pasa a la cintura
-            mover = (p) => p;
+            apice = [xc, m.altBusto],
+            pinzas = [],
+            igual = (p) => p;
+          let tipo = del
+            ? op.pinza || (bajo ? 'Solo cintura' : 'Hombro')
+            : op.pinzaEspalda || (bajo ? 'Solo cintura' : 'Cuello');
+
+          // Hombro: h1 y h2 son los bordes de la pinza (el mismo punto si no lleva)
+          let h1 = hacia(cu, caida, m.largoHombro / 2),
+            h2 = h1,
+            punta = hacia(cu, caida, m.largoHombro),
+            // Cierran la pinza de hombro: uno gira el lado de la sisa y el otro, el del escote
+            cerrar = igual,
+            abrir = igual;
           if (del) {
             const tramo = m.largoHombro / 3 + 1,
               ancho = Math.min(m.busto - m.torax, Math.hypot(caida[0] - cu[0], caida[1] - cu[1]) - tramo - 3);
             if (ancho >= 0.5) {
               h1 = hacia(cu, caida, tramo);
               // Los dos lados de la pinza tienen que medir lo mismo para poder coserla
-              const h2 = hacia(apice, hacia(cu, caida, tramo + ancho), Math.hypot(h1[0] - apice[0], h1[1] - apice[1])),
-                punta = hacia(h2, [xSisa, 8], m.largoHombro - tramo);
-              hombro = [h1, h2, punta];
-              if (bajo) {
-                const ang = (p) => Math.atan2(p[1] - apice[1], p[0] - apice[0]),
-                  [c, d] = [Math.cos(ang(h1) - ang(h2)), Math.sin(ang(h1) - ang(h2))];
-                mover = ([x, y]) => {
-                  const [u, v] = [x - apice[0], y - apice[1]];
-                  return [apice[0] + u * c - v * d, apice[1] + u * d + v * c];
-                };
-              } else pinzas.push([h1, apice, h2]);
+              h2 = hacia(apice, hacia(cu, caida, tramo + ancho), Math.hypot(h1[0] - apice[0], h1[1] - apice[1]));
+              const ang = (p) => Math.atan2(p[1] - apice[1], p[0] - apice[0]),
+                giro = ang(h1) - ang(h2),
+                girar =
+                  (a) =>
+                  ([x, y]) => {
+                    const [u, v] = [x - apice[0], y - apice[1]];
+                    return [apice[0] + u * Math.cos(a) - v * Math.sin(a), apice[1] + u * Math.sin(a) + v * Math.cos(a)];
+                  };
+              // El segundo tramo del hombro baja hacia los 8 cm de Fragor. Si queda muy cerca de la sisa, se limita
+              // la bajada para que, con la pinza cerrada, el hombro no quede quebrado (hasta 12 grados)
+              const baja1 = Math.atan2(caida[1] - cu[1], caida[0] - cu[0]),
+                baja2 = Math.min(Math.atan2(8 - h2[1], xSisa - h2[0]), baja1 - giro + Math.PI / 15);
+              punta = [
+                h2[0] + Math.cos(baja2) * (m.largoHombro - tramo),
+                h2[1] + Math.sin(baja2) * (m.largoHombro - tramo),
+              ];
+              cerrar = girar(giro);
+              abrir = girar(-giro);
+            } else if (tipo !== 'Corte princesa' && !(bajo && !baja)) tipo = 'Hombro';
+          } else if (tipo === 'Hombro') {
+            // Pinza de hombro de la espalda: 1 cm de ancho y 7 de largo, a la mitad del hombro
+            h1 = hacia(cu, caida, (m.largoHombro - 1) / 2 + 0.25);
+            h2 = hacia(cu, caida, (m.largoHombro - 1) / 2 + 1.25);
+            punta = hacia(cu, caida, m.largoHombro + 1);
+            const medio = [(h1[0] + h2[0]) / 2, (h1[1] + h2[1]) / 2],
+              u = [h2[0] - h1[0], h2[1] - h1[1]];
+            pinzas.push([h1, [medio[0] - u[1] * 7, medio[1] + u[0] * 7], h2]);
+          }
+          const conBusto = h1 !== h2 && del,
+            sisa = [
+              punta,
+              ...q(punta, [xSisa, (punta[1] + guia) / 2], [xSisa, guia], 8),
+              ...q([xSisa, guia], [xSisa, yAx], [xAx, yAx], 10),
+            ];
+
+          // Costado, de la axila al ruedo
+          const hd = m.alturaCadera,
+            // En el vestido la cintura va justa, para coincidir con la falda
+            xCin = m.cintura / 4 + pz + (esVestido() ? 0 : S.holgura),
+            xCad = m.cadera / 4 + S.holgura;
+          let costado;
+          if (!entallado) {
+            costado = [[xAx + (xCad - xAx) * Math.min(baja / hd, 1), Math.min(fin, alto + hd)]];
+          } else {
+            costado = [[xCin, alto]];
+            if (baja) {
+              const c = q([xCin, alto], [xCad, alto + hd * 0.4], [xCad, alto + hd], 12),
+                i = c.findIndex((p) => p[1] >= fin);
+              if (i < 0) costado.push(...c);
+              else {
+                const a = i ? c[i - 1] : costado[0];
+                costado.push(...c.slice(0, i), [a[0] + ((c[i][0] - a[0]) * (fin - a[1])) / (c[i][1] - a[1]), fin]);
+              }
             }
           }
-          sisa = curvaSisa(hombro.at(-1));
-          const axila = mover([xAx, yAx]);
+          if (costado.at(-1)[1] < fin - 1e-6) costado.push([xCad, fin]);
+          let tajo = null;
+          if (esRemera() && tajoListo() && op.tajo === 'Al costado') {
+            const linea = [[xAx, yAx], ...costado],
+              y = fin - S.largoTajo,
+              i = linea.findIndex((p) => p[1] > y),
+              [p, f] = [linea[i - 1], linea[i]];
+            tajo = { a: [p[0] + ((y - p[1]) * (f[0] - p[0])) / (f[1] - p[1]), y], b: costado.at(-1) };
+            costado = [...costado.filter((c) => c[1] < y - 1e-6), tajo.a, tajo.b];
+          }
+
+          // Pinza de cintura: se cierra debajo de la cintura o, si no hay lugar, sigue hasta el ruedo
+          const largoAbajo = del ? 10 : 13,
+            cerrada = !pz || baja >= largoAbajo + 2,
+            wFin = cerrada ? 0 : pz * (1 - baja / largoAbajo),
+            abajo = (e) => [
+              ...(pz ? [[xc + (e * pz) / 2, alto]] : []),
+              ...(pz && cerrada ? [[xc, alto + largoAbajo]] : []),
+              ...(baja || !pz ? [[xc + (e * wFin) / 2, fin]] : []),
+            ],
+            [izq, der] = [abajo(-1), abajo(1)];
+
+          // Escote
           let esc,
-            // Lugar del nombre, sin pisar las pinzas: altura y límite izquierdo
-            nombre = del ? null : { y: (yAx + 9.5) / 2 - 1.5, x: 0 };
+            arm = sisa;
+          const axila = del && (tipo === 'Solo cintura' || tipo === 'Costado') ? cerrar([xAx, yAx]) : [xAx, yAx];
           if (descubierto && sin) {
             esc = [[0, yAx - 4], ...q([0, yAx - 4], [axila[0] * 0.6, yAx - 4], axila, 10)];
-            sisa = [];
+            arm = [];
           } else if (descubierto) {
-            sisa = finSisa(sisa, yAx, 5).map(mover);
-            esc = [[0, yAx - 5], ...q([0, yAx - 5], [sisa[0][0] * 0.6, yAx - 5], sisa[0], 8)];
-            sisa = sisa.slice(1);
+            arm = finSisa(sisa, yAx, 5).map(axila[1] === yAx ? igual : cerrar);
+            esc = [[0, yAx - 5], ...q([0, yAx - 5], [arm[0][0] * 0.6, yAx - 5], arm[0], 8)];
+            arm = arm.slice(1);
           } else if (op.escote === 'Halter') {
             const x = m.cuello / 6 + 0.5;
             esc = del ? [[0, 8], ...q([0, 8], [x * 0.7, 8], [x, 4], 8)] : [];
-            sisa = del ? q([x, 4], [x + 3, axila[1] - 3], axila, 12) : [[0, yAx], axila];
-          } else {
-            if (op.escote === 'Cuadrado') {
-              const p = hacia(cu, caida, 2),
-                y = del ? 12 : 6;
-              esc = [[0, y], [p[0], y], p];
-            } else if (!del) {
-              esc = [[0, 0], ...q([0, 0], [cu[0] * 0.6, 0], cu, 10)];
-              // Pinza de cuello de la espalda: 1 cm de ancho y 9,5 de largo, desde la mitad del escote
+            arm = del ? q([x, 4], [x + 3, axila[1] - 3], axila, 12) : [[0, yAx], axila];
+          } else if (op.escote === 'Cuadrado') {
+            const p = hacia(cu, caida, 2),
+              y = del ? 12 : 6;
+            esc = [[0, y], [p[0], y], p];
+          } else if (!del) {
+            esc = [[0, 0], ...q([0, 0], [cu[0] * 0.6, 0], cu, 10)];
+            if (tipo === 'Cuello') {
+              // Pinza de cuello de Fragor: 1 cm de ancho y 9,5 de largo, desde la mitad del escote
               const enEscote = (x) => {
                   const i = esc.findIndex((p) => p[0] >= x),
                     [a, b] = [esc[i - 1], esc[i]];
@@ -2397,37 +2503,149 @@
                 },
                 x = cu[0] / 2,
                 l = Math.hypot(...cu);
-              pinzas.push([enEscote(x - 1), [x - (cu[1] / l) * -9.5, enEscote(x)[1] + (cu[0] / l) * 9.5], enEscote(x)]);
-            } else esc = op.escote === 'En V' ? [[0, 14], cu] : [[0, cu[0]], ...q([0, cu[0]], [cu[0], cu[0]], cu, 10)];
-            sisa = [...hombro, ...sisa.slice(1)];
+              pinzas.push([enEscote(x - 1), [x + (cu[1] / l) * 9.5, enEscote(x)[1] + (cu[0] / l) * 9.5], enEscote(x)]);
+            }
+          } else esc = op.escote === 'En V' ? [[0, 14], cu] : [[0, cu[0]], ...q([0, cu[0]], [cu[0], cu[0]], cu, 10)];
+
+          const escote = esc,
+            centro = [0, fin],
+            partida = !del && cierreEspalda(),
+            // Punta de la pinza de busto: a 2,5 cm del busto, entre sus dos bordes
+            puntaBusto = (a, b) => hacia(apice, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 2.5),
+            // Pinza de cintura, con la punta de arriba a la altura y
+            pinzaAbajo = (y) => {
+              if (!pz) return;
+              const p = [xc, Math.min(y, alto - 4)];
+              if (cerrada) pinzas.push([izq[0], p, der[0], izq[1], izq[0]]);
+              else pinzas.push([...[...izq].reverse(), p, ...der]);
+            },
+            ruedo = wFin ? [der.at(-1), izq.at(-1)] : [],
+            dosPiezas = [];
+          let P,
+            costadoFinal = costado,
+            mover = igual;
+          if (tipo === 'Corte princesa') {
+            // El corte va del hombro al busto (o a la altura de la axila, atrás) y baja hasta el ruedo
+            const v = del ? apice : [xc, yAx],
+              // Redondea el ángulo sobre el busto
+              suave = (a, b) => [hacia(v, a, 3), ...q(hacia(v, a, 3), v, hacia(v, b, 3), 6)];
+            dosPiezas.push(
+              [...esc, h1, ...suave(h1, izq[0]), ...izq, centro],
+              [h2, ...arm, ...costado, ...[...der].reverse(), ...suave(der[0], h2)],
+            );
+          } else {
+            if (del && conBusto && tipo !== 'Hombro') {
+              const brazo = bajo ? arm : arm.map(cerrar);
+              // Al cerrar la pinza, el hombro queda en una sola línea recta
+              if (tipo === 'Solo cintura') {
+                // La pinza de busto se suma a la de cintura y llega hasta el ruedo
+                mover = cerrar;
+                costadoFinal = costado.map(cerrar);
+                const borde = [...der].map(cerrar);
+                // Sin entallar o con la prenda larga, baja derecha hasta el ruedo
+                pinzas.push([...[...izq].reverse(), [xc, Math.min(m.altBusto + 2.5, alto - 4)], ...borde]);
+                P = [...esc, ...brazo, ...costadoFinal, borde.at(-1), izq.at(-1), centro];
+              } else {
+                let Q, Q2;
+                if (tipo === 'Costado') {
+                  const y = yAx + (alto - yAx) * 0.35,
+                    f = costado[0];
+                  Q = [xAx + ((f[0] - xAx) * (y - yAx)) / (f[1] - yAx), y];
+                  Q2 = cerrar(Q);
+                  P = [...esc, ...brazo, Q2, Q, ...costado, ...ruedo, centro];
+                } else if (tipo === 'Sisa') {
+                  // El punto 8 de la sisa es donde se une con la línea de ancho de pecho
+                  Q = arm[8];
+                  Q2 = brazo[8];
+                  P = [...esc, ...brazo.slice(0, 9), ...arm.slice(8), ...costado, ...ruedo, centro];
+                } else {
+                  // Desde la mitad del escote o, en el cuadrado, desde la esquina
+                  const k = op.escote === 'Cuadrado' ? 1 : op.escote === 'En V' ? 1 : 5,
+                    linea = op.escote === 'En V' ? [esc[0], hacia(esc[0], esc[1], recorrido(esc) * 0.55), esc[1]] : esc;
+                  Q = linea[k];
+                  Q2 = abrir(Q);
+                  P = [...linea.slice(0, k + 1), ...linea.slice(k).map(abrir), ...arm, ...costado, ...ruedo, centro];
+                }
+                pinzas.push([Q, puntaBusto(Q, Q2), Q2]);
+                pinzaAbajo(m.altBusto + 5);
+              }
+            } else {
+              if (conBusto) pinzas.push([h1, apice, h2]);
+              P = [...esc, ...(bajo ? arm : [...(h1 === h2 ? [] : [h1, h2]), ...arm]), ...costado, ...ruedo, centro];
+              pinzaAbajo(del ? m.altBusto + 5 : yAx + (bajo ? 4 : 0));
+            }
           }
-          const cintura = [
-            mover([m.cintura / 4 + pz, alto]),
-            ...(pz || hombro.length > 1 ? [mover([xPz + pz, alto]), [xPz, alto]] : []),
-          ];
-          if (cintura.length > 1) {
-            // Con la pinza de hombro pasada a la cintura, la punta queda 2,5 cm debajo del busto
-            const juntas = del && bajo && hombro.length > 1,
-              punta = del ? m.altBusto + (juntas ? 2.5 : 5) : yAx + (bajo ? 4 : 0);
-            pinzas.push([cintura[2], [m.sepBusto / 2, Math.min(punta, alto - 4)], cintura[1]]);
-            if (del && !juntas) nombre = { y: m.altBusto + 2.6, x: 4 };
-            if (!del && bajo) nombre = { y: alto - 9, x: xPz + pz };
+
+          if (tajo) {
+            const [a, b] = [mover(tajo.a), mover(tajo.b)],
+              l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+              // El contorno y el tajo tienen que compartir el mismo punto del ruedo
+              mismo = (dosPiezas[1] || P).find((p) => Math.hypot(p[0] - b[0], p[1] - b[1]) < 1e-6);
+            tajo = { a, b: mismo, n: [(b[1] - a[1]) / l, -(b[0] - a[0]) / l] };
           }
-          const partida = !del && cierreEspalda();
-          return {
-            n: `Corpiño ${lado}`,
-            c: partida ? '2 en espejo' : '1 al doblez',
-            P: [...esc, ...sisa, ...cintura, [0, alto]],
-            f: !partida,
-            pinzas,
-            g: [2.2, del ? esc[0][1] + 3 : yAx + (bajo ? 3 : -1), alto - 3],
-            nt: [],
-            nombre,
-            hombro: !bajo && hombro.length === 1 ? [esc.at(-1), h1] : undefined,
-            esc,
-            sisa: bajo ? [...esc.slice(-1), ...sisa] : sisa.slice(hombro.length - 1),
-          };
+          const alCentro =
+              partida && esRemera() && tajoListo() && op.tajo === 'Atrás al centro'
+                ? { a: [0, fin - S.largoTajo], b: centro, n: [-1, 0] }
+                : null,
+            titulo = esVestido() ? 'Corpiño' : 'Cuerpo',
+            base = {
+              c: partida ? '2 en espejo' : '1 al doblez',
+              f: !partida,
+              g: [2.2, del ? esc[0][1] + 3 : yAx + (bajo ? 3 : -1), fin - 3],
+              nt: [],
+            },
+            lugar =
+              del && conBusto && tipo === 'Solo cintura'
+                ? { y: m.altBusto - 5, x: 4 }
+                : baja > largoAbajo + 8
+                  ? { y: (alto + largoAbajo + fin) / 2, x: 4 }
+                  : !del
+                    ? bajo
+                      ? { y: alto - 9, x: xc + pz / 2 }
+                      : { y: (yAx + 9.5) / 2 - 1.5, x: 0 }
+                    : tipo !== 'Costado' && tipo !== 'Solo cintura'
+                      ? { y: m.altBusto + 2.6, x: 4 }
+                      : null,
+            piezas = dosPiezas.length
+              ? [
+                  {
+                    ...base,
+                    n: `${titulo} ${lado}, centro`,
+                    corto: `Centro ${del ? 'del.' : 'tras.'}`,
+                    nombre: { y: yAx - 1, x: 0 },
+                    g: [2.2, yAx + 3, fin - 3],
+                    P: dosPiezas[0],
+                    tajo: alCentro,
+                    pinzas,
+                    nt: [[xc, del ? apice[1] : yAx]],
+                  },
+                  {
+                    n: `${titulo} ${lado}, costado`,
+                    corto: `Costado ${del ? 'del.' : 'tras.'}`,
+                    nombre: { y: yAx + (alto - yAx) * 0.55, x: xc + pz / 2 + 3.5 },
+                    c: '2 en espejo',
+                    f: false,
+                    P: dosPiezas[1],
+                    tajo,
+                    pinzas: [],
+                    g: [xc + pz / 2 + 3, yAx + 5, fin - 4],
+                    nt: [[xc, del ? apice[1] : yAx, -1, 0]],
+                  },
+                ]
+              : [
+                  {
+                    ...base,
+                    n: `${titulo} ${lado}`,
+                    P,
+                    tajo: alCentro || tajo,
+                    pinzas,
+                    nombre: lugar,
+                    hombro: !bajo && h1 === h2 ? [esc.at(-1), punta] : undefined,
+                  },
+                ];
+          return { piezas, esc: escote, sisa: bajo ? [...escote.slice(-1), ...arm] : sisa };
         }
+
         // En tela de punto, el corpiño es el cuerpo de la remera entallada cortado en la cintura
         function corpinoPunto(m, op, lado) {
           const { esc, sisa, hombro } = arribaRemera(m, op, lado),
@@ -2513,15 +2731,27 @@
         const sobraCopa = (m, op) => mangaPlana(m, op).contorno - bordesPlano(m, op).sisa;
         function vestidoPiezas(m, op) {
           const punto = esPunto(),
-            r = ['delantero', 'trasero'].map((l) => (punto ? corpinoPunto : corpinoPlano)(m, op, l));
+            r = ['delantero', 'trasero'].flatMap((l) =>
+              punto ? corpinoPunto(m, op, l) : corpinoPlano(m, op, l).piezas,
+            );
           if (!sinMangas()) r.push((punto ? mangaRemera : mangaPlana)(m, op));
           r.push(...piezasFalda(m, op));
           if (punto) r.push(...vistasRemera(m, op));
-          else if (op.escote === 'Halter') r.push(tiraRemera('Tira de cuello', '1', m.cuello + 3, 8));
-          else if (op.escote === 'Hombros descubiertos')
-            r.push(tiraRemera('Vista con elástico', '1', bordesPlano(m, op).escote, 4));
+          else r.push(...tirasPlano(m, op));
           return r;
         }
+        const tirasPlano = (m, op) =>
+          op.escote === 'Halter'
+            ? [tiraRemera('Tira de cuello', '1', m.cuello + 3, 8)]
+            : op.escote === 'Hombros descubiertos'
+              ? [tiraRemera('Vista con elástico', '1', bordesPlano(m, op).escote, 4)]
+              : [];
+        // Remera en tela plana: el corpiño de Fragor, alargado por debajo de la cintura
+        const remeraPlanaPiezas = (m, op) => [
+          ...['delantero', 'trasero'].flatMap((l) => corpinoPlano(m, op, l, largoPrenda() - m.talleDel).piezas),
+          ...(sinMangas() ? [] : [mangaPlana(m, op)]),
+          ...tirasPlano(m, op),
+        ];
 
         // ---------- Remera: método de Fragor para tejido de punto (cm) ----------
         // Contorno de arriba, del centro a la axila. esc: escote; hom: punta del hombro o bretel; sisa: hasta la axila
@@ -2768,7 +2998,7 @@
           // Sin el % de reducción, en tela de punto no se dibuja (la remera muestra igual la manga)
           if (esPunto() && S.reduccion == null && (p !== 'remera' || sinMangas())) return [];
           if (p === 'falda') return faldaCompleta(m, op);
-          if (p === 'remera') return remeraPiezas(m, op);
+          if (p === 'remera') return esPunto() ? remeraPiezas(m, op) : remeraPlanaPiezas(m, op);
           if (p === 'vestido') return vestidoPiezas(m, op);
           // pantalón
           const h = holgura(),
@@ -2955,7 +3185,7 @@
             const cx = x0 + pz.w * 0.55,
               cy = y0 + pz.h * 0.45;
             g.push(
-              `<g class="nom" transform="translate(${cx} ${cy})"><text x="0" y="0" font-size="${fs}" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${esc(pz.n)}</text><text x="0" y="${fs * 1.2}" font-size="${fs * 0.8}" fill="var(--muted)" text-anchor="middle">Cortar ${esc(pz.c)}${pz.altoReal ? ' · alto sin escala' : ''}</text></g>`,
+              `<g class="nom" transform="translate(${cx} ${cy})"><text x="0" y="0" font-size="${fs}" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${esc(pz.corto || pz.n)}</text><text x="0" y="${fs * 1.2}" font-size="${fs * 0.8}" fill="var(--muted)" text-anchor="middle">Cortar ${esc(pz.c)}${pz.altoReal ? ' · alto sin escala' : ''}</text></g>`,
             );
           }
           g.push(
@@ -3194,6 +3424,138 @@
           );
           return r;
         }
+        // Pasos de las pinzas o cortes de la remera en tela plana
+        function pasosPinzas() {
+          const { pinza, pinzaEspalda, calce } = S.op,
+            r = [],
+            busto = {
+              Hombro: 'de hombro',
+              Costado: 'de costado',
+              Sisa: 'de sisa',
+              Escote: 'de escote',
+              'Solo cintura': 'de busto, que va del ruedo hacia arriba',
+            }[pinza],
+            espalda = { Cuello: 'de cuello', Hombro: 'de hombro' }[pinzaEspalda],
+            cintura = calce === 'Entallada';
+          for (const [l, k] of [
+            ['delantero', pinza],
+            ['trasero', pinzaEspalda],
+          ])
+            if (k === 'Corte princesa')
+              r.push(
+                `Uní el centro del ${l} con sus costados, derecho con derecho y haciendo coincidir los piquetes${l === 'delantero' ? ' del busto' : ''}. Hacé cortes chicos en el margen de la curva para que se acomode, y planchá las costuras abiertas.`,
+              );
+          const del = pinza === 'Corte princesa' ? [] : [busto, cintura && pinza !== 'Solo cintura' && 'de cintura'],
+            tra = pinzaEspalda === 'Corte princesa' ? [] : [espalda, cintura && 'de cintura'],
+            lista = [
+              ['del delantero', del.filter(Boolean)],
+              ['del trasero', tra.filter(Boolean)],
+            ].filter(([, v]) => v.length);
+          if (lista.length)
+            r.push(
+              `Marcá y cosé las pinzas ${lista.map(([d, v]) => `${d} (${v.join(' y ')})`).join(' y ')}, desde el borde hacia la punta. ${pinza === 'Costado' ? 'Planchá la de costado hacia abajo y las verticales hacia el centro.' : 'Planchalas hacia el centro.'}`,
+            );
+          if (cintura && lista.length && largoPrenda() - S.m.talleDel >= 12)
+            r.push('Las de cintura que tienen dos puntas se cosen desde el medio hacia cada una.');
+          return r;
+        }
+        function pasosRemeraPlana() {
+          const { escote, tajo, calce } = S.op,
+            sin = sinMangas(),
+            hombrosAfuera = escote === 'Hombros descubiertos',
+            halter = escote === 'Halter',
+            alCostado = tajoListo() && tajo === 'Al costado',
+            detras = tajoListo() && tajo === 'Atrás al centro',
+            fin = alCostado ? ', hasta donde empieza el tajo' : '',
+            borde = bordesPlano(S.m, S.op),
+            mangas = 'Pegá cada manga por la sisa, con el lado "Delantero" hacia el frente',
+            r = pasosPinzas(),
+            cierreLargo = calce === 'Entallada' || hombrosAfuera || halter;
+          if (cierreLargo)
+            r.push(
+              largoPrenda() - S.m.talleDel < 8
+                ? 'Colocá en el centro de la espalda un cierre separable o botones, de arriba a abajo: el ruedo es angosto y con un cierre común no pasa por los hombros.'
+                : `Colocá un cierre en el centro de la espalda, desde arriba. Cerrá el resto de esa costura ${detras ? 'hasta donde empieza el tajo' : 'hasta el ruedo'}. Tiene que llegar al menos 10 cm por debajo de la cintura.`,
+            );
+          else
+            r.push(
+              `Uní el centro de la espalda y dejá abiertos los primeros 18 cm, para que pase la cabeza.${detras ? ' Cosé solo hasta donde empieza el tajo.' : ''} Terminá la abertura con bies y cerrala arriba con un botón y una presilla.`,
+            );
+          if (hombrosAfuera && !sin)
+            r.push(
+              `${mangas}, desde la axila hasta el borde de arriba.`,
+              `Cerrá en un solo paso los costados${fin} y las mangas.`,
+            );
+          else if (hombrosAfuera || halter) r.push(`Uní delantero y trasero por los costados${fin}.`);
+          else {
+            r.push(
+              'Uní delantero y trasero por los hombros.',
+              `Terminá el escote con ${escote === 'Redondo' ? 'bies' : 'bies o una vista'}: mide ${fmt(borde.escote)} cm.`,
+            );
+            if (sin) r.push(`Cerrá los costados${fin}.`, `Terminá cada sisa con bies: mide ${fmt(borde.sisa)} cm.`);
+            else
+              r.push(
+                `${mangas} y el piquete de la copa en la costura del hombro. La copa mide ${fmt(sobraCopa(S.m, S.op))} cm más que la sisa: repartí esa diferencia en la parte de arriba, sin que se frunza.`,
+                `Cerrá en un solo paso los costados${fin} y las mangas.`,
+              );
+          }
+          if (halter)
+            r.push(
+              `Terminá con bies cada sisa hasta el centro de la espalda: son ${fmt(borde.sisa)} cm de cada lado.`,
+              'Doblá a lo largo la tira de cuello y cosé el escote delantero en el medio de la tira. Lo que sobra de cada lado pasa por atrás del cuello.',
+              'Terminá las puntas de la tira y cerralas en la nuca con un botón o un broche.',
+            );
+          if (hombrosAfuera)
+            r.push(
+              'Doblá la vista a la mitad a lo largo y unila al borde de arriba, de un lado al otro del centro de la espalda.',
+              `Medite el contorno ${sin ? 'por encima del busto' : 'por debajo de los hombros, con los brazos incluidos'}. Cortá un elástico de 1 cm de ancho con un 10% menos de largo, pasalo por la vista y fijalo en las dos puntas.`,
+            );
+          if (alCostado || detras)
+            r.push(
+              'Planchá la vista del tajo hacia adentro, de los dos lados, y pespunteala o cosela a mano por el revés.',
+            );
+          r.push(`Hacé el ruedo${sin ? '' : ' y el de las mangas'}.`);
+          return r;
+        }
+        function consejosRemeraPlana() {
+          const { escote, pinza, pinzaEspalda } = S.op,
+            sinHombro = ['Hombros descubiertos', 'Halter'].includes(escote),
+            c = [];
+          if (pinza !== 'Corte princesa' || pinzaEspalda !== 'Corte princesa')
+            c.push(
+              'Antes de cortar el margen de cada pinza, doblá el papel como si estuviera cosida: así el borde queda parejo.',
+            );
+          if (S.m.busto - S.m.torax < 0.5)
+            c.push('Con estas medidas no hace falta pinza de busto: el busto y el tórax miden lo mismo.');
+          else if (pinza === 'Solo cintura')
+            c.push(
+              'Esta pinza es más ancha que las otras, porque junta en un solo lugar la forma del busto. Queda mejor en telas livianas.',
+            );
+          if (pinza === 'Corte princesa' || pinzaEspalda === 'Corte princesa')
+            c.push(
+              'El corte princesa es el que más se puede ajustar: si te queda grande o chico, corregí esa costura al probarte.',
+            );
+          if (!sinHombro && !sinMangas() && sobraCopa(S.m, S.op) > 4)
+            c.push(
+              'En estas medidas la copa de la manga queda bastante más grande que la sisa. Si al hilvanarla se frunce, bajá apenas la copa antes de cortar la tela definitiva.',
+            );
+          if (escote === 'Hombros descubiertos' && sinMangas())
+            c.push(
+              'Sin breteles, en tela plana necesita forro y ballenas en las costuras para sostenerse. Es para alguien con experiencia.',
+            );
+          const propias = [
+            largoPrenda() > S.m.talleDel && 'el largo por debajo de la cintura',
+            pinza !== 'Hombro' && 'esta ubicación de la pinza de busto',
+            ['Hombro', 'Corte princesa'].includes(pinzaEspalda) && 'la de espalda',
+            escote !== 'Redondo' && 'este escote',
+            tajoListo() && 'el tajo',
+          ].filter(Boolean);
+          if (propias.length)
+            c.push(
+              `Fragor explica el corpiño base, pero no ${propias.join(' ni ')}: es una adaptación de Hilván, así que hacé antes una prueba en tela barata.`,
+            );
+          return c;
+        }
         function pasosVestido() {
           const { escote, tajo } = S.op,
             punto = esPunto(),
@@ -3306,7 +3668,7 @@
         }
         // Largo del centro de la espalda del corpiño, donde va el cierre
         const recorridoEspalda = () => {
-          const { P } = corpinoPlano(S.m, S.op, 'trasero');
+          const { P } = corpinoPlano(S.m, S.op, 'trasero').piezas[0];
           return P.at(-1)[1] - P[0][1];
         };
         function consejosVestido() {
@@ -3485,7 +3847,9 @@
             S.prenda === 'falda'
               ? pasosFalda()
               : esRemera()
-                ? pasosRemera()
+                ? esPunto()
+                  ? pasosRemera()
+                  : pasosRemeraPlana()
                 : esVestido()
                   ? pasosVestido()
                   : esPunto()
@@ -3497,7 +3861,7 @@
             c.push('Con tela de punto, la cintura "Con elástico" es más fácil de coser que el cierre.');
           if (t.t === 'punto' && S.prenda === 'pantalon')
             c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
-          if (esRemera()) c.push(...consejosRemera());
+          if (esRemera()) c.push(...(esPunto() ? consejosRemera() : consejosRemeraPlana()));
           if (esVestido()) c.push(...consejosVestido());
           if (llevaFalda()) c.push(...consejosFalda());
           const est = medidasUsadas().filter((k) => S.est.has(k)).length;
@@ -3518,7 +3882,6 @@
           guardar();
         }
         function render() {
-          ajustarTela();
           pintarForm();
           actualizar();
         }
@@ -3693,6 +4056,7 @@
           // El tajo y los largos escritos a mano son de cada prenda
           S.largoPrenda = S.largoTajo = null;
           delete S.op.tajo;
+          ajustarTela();
           render();
         });
         $('#tela').addEventListener('change', (e) => {
@@ -4008,6 +4372,7 @@
           S.largoPrenda = null;
           S.persona = $('#dPersona').value;
           cargar();
+          ajustarTela();
           render();
           vaciarFotos();
           abrir('molde');
