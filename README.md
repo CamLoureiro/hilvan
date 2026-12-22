@@ -4,7 +4,7 @@ Moldes de costura a medida, generados a partir de tus medidas.
 
 Elegís para quién es, la prenda y la tela, y Hilván dibuja el molde con margen de costura, hilo recto y piquetes, y te explica cómo coserlo. Proyecto personal y de portfolio de Camila Loureiro.
 
-**Estado:** prototipo funcional (SCRUM-104) con la marca de Hilván y acceso con Google. Dibuja falda (con tajo opcional), remera, vestido y pantalón con trazados propios (la falda, la remera y el vestido, con el método del curso de Fragor Atelier), e incluye la guía de telas, agujas e hilos, la guía para medir y la carga de fotos y videos con sesión iniciada (la prenda se confirma a mano: todavía no hay detección).
+**Estado:** prototipo funcional (SCRUM-104) con la marca de Hilván y acceso con Google. Dibuja falda (con tajo opcional), remera (en tela de punto o plana, con distintas pinzas), vestido (con vista en 3D, hecha con three.js) y pantalón con trazados propios (la falda, la remera y el vestido, con el método del curso de Fragor Atelier), e incluye la guía de telas, agujas e hilos, la guía para medir y la carga de fotos y videos con sesión iniciada (la prenda se confirma a mano: todavía no hay detección).
 
 ## Cómo funciona
 

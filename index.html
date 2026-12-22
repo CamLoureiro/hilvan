@@ -462,6 +462,39 @@
                 padding: 14px 16px;
                 border-bottom: 1px solid var(--line);
               }
+              #puesto {
+                margin-bottom: 20px;
+              }
+              #vista3d {
+                display: block;
+                width: 100%;
+                height: min(680px, 80vh);
+                cursor: grab;
+                touch-action: pan-y;
+                background: linear-gradient(#f4f2f1, #dedad8);
+              }
+              .giros {
+                display: flex;
+                gap: 6px;
+              }
+              .giros button {
+                padding: 6px 12px;
+                font-size: 14px;
+                color: var(--ink);
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 99px;
+                cursor: pointer;
+              }
+              .giros button:hover {
+                border-color: var(--acc);
+              }
+              .nota-3d {
+                margin: 0;
+                padding: 12px 16px;
+                font-size: 14px;
+                color: var(--muted);
+              }
               .stagehead h2 {
                 margin: 0;
               }
@@ -525,6 +558,18 @@
                 padding: 4px 10px;
               }
             </style>
+            <div class="card stage" id="puesto" hidden>
+              <div class="stagehead">
+                <h2>Así queda</h2>
+                <div class="giros" role="group" aria-label="Girar el vestido">
+                  <button type="button" data-giro="0">Adelante</button>
+                  <button type="button" data-giro="90">Costado</button>
+                  <button type="button" data-giro="180">Espalda</button>
+                </div>
+              </div>
+              <canvas id="vista3d" role="img"></canvas>
+              <p class="nota-3d" id="nota3d"></p>
+            </div>
             <div class="card stage">
               <div class="stagehead">
                 <h2 id="titulo">Molde</h2>
@@ -3262,6 +3307,639 @@
           });
         }
 
+        // ---------- Vestido puesto, en 3D (cm) ----------
+        // El eje y baja desde el hombro, junto al cuello; z apunta hacia adelante. El ángulo 0 es el centro de adelante
+        const mezcla = (a, b, t) => a + (b - a) * Math.min(Math.max(t, 0), 1);
+        const escalon = (a, b, v) => {
+          const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
+          return t * t * (3 - 2 * t);
+        };
+        const campana = (v, ancho) => Math.exp(-((v / ancho) ** 2));
+        // Medio ancho de una elipse con ese contorno y esa proporción entre profundidad y ancho
+        const semieje = (contorno, k) => contorno / (2 * Math.PI * Math.sqrt((1 + k * k) / 2));
+        const perimetro = (a, b) => 2 * Math.PI * Math.sqrt((a * a + b * b) / 2);
+        // Curva suave que pasa por los puntos [y, v1, v2...]
+        function curvaPor(puntos) {
+          return (y) => {
+            let i = puntos.findIndex((p) => p[0] >= y);
+            if (i === 0) return puntos[0].slice(1);
+            if (i < 0) return puntos.at(-1).slice(1);
+            const [p0, p1, p2, p3] = [
+                puntos[Math.max(i - 2, 0)],
+                puntos[i - 1],
+                puntos[i],
+                puntos[Math.min(i + 1, puntos.length - 1)],
+              ],
+              h = p2[0] - p1[0],
+              t = (y - p1[0]) / h;
+            return p1.slice(1).map((v, j) => {
+              const k = j + 1,
+                m1 = ((p2[k] - p0[k]) / (p2[0] - p0[0] || 1)) * h,
+                m2 = ((p3[k] - p1[k]) / (p3[0] - p1[0] || 1)) * h;
+              return (
+                (2 * t ** 3 - 3 * t ** 2 + 1) * v +
+                (t ** 3 - 2 * t ** 2 + t) * m1 +
+                (-2 * t ** 3 + 3 * t ** 2) * p2[k] +
+                (t ** 3 - t ** 2) * m2
+              );
+            });
+          };
+        }
+        // Contorno de la falda a d cm de la cintura
+        function contornoFalda(m, d) {
+          const hd = m.alturaCadera,
+            base = m.cadera + holgura(),
+            vuelo = Math.max(0, (d - hd) / (largoPrenda() - hd));
+          if (esPlato() || esSector())
+            return (((SECTOR[S.op.forma] || 180) * Math.PI) / 180) * ((esPlato() ? radioPlato(m) : radioSector(m)) + d);
+          if (esFruncida()) return vueltaFruncida(m);
+          if (gajos()) return base + gajos() * 2 * VUELO_GAJO * vuelo;
+          return base + 4 * FORMA_FALDA[S.op.forma].d * vuelo;
+        }
+        // Superficies del maniquí y del vestido. Cada una da el punto, el tono y cuánto falta para el borde (c < 0: no hay tela)
+        function superficies(m, op) {
+          const punto = esPunto(),
+            sin = sinMangas(),
+            descubierto = op.escote === 'Hombros descubiertos',
+            halter = op.escote === 'Halter',
+            yCin = m.talle,
+            yCad = yCin + m.alturaCadera,
+            yBusto = yCin - (m.talleDel - m.altBusto),
+            piso = yCin + m.largoPantalon,
+            yAx = punto ? m.alturaAxila : yCin - m.talle / 2,
+            nw = 7,
+            hx = nw + m.largoHombro * 0.9,
+            aB = semieje(m.busto - 7, 0.72),
+            aC = semieje(m.cintura, 0.74),
+            aH = semieje(m.cadera, 0.72),
+            corte = curvaPor([
+              // y, medio ancho, profundidad, centro
+              [-12, 4.3, 4.7, 1.8],
+              [-6, 4.8, 5.1, 0.8],
+              [-2, 5.7, 5.9, -0.4],
+              [0, 7.2, 6.4, -1],
+              [1.8, 11, 6.9, -1.2],
+              [4, hx - 1.6, 7.2, -1.1],
+              [7.5, hx - 0.4, 8.2, -0.8],
+              [13, mezcla(hx, aB, 0.6), 9.8, -0.4],
+              [yBusto, aB, aB * 0.72, 0],
+              [yBusto + 7, mezcla(aB, aC, 0.45), mezcla(aB * 0.72, aC * 0.74, 0.5), 0],
+              [yCin, aC, aC * 0.74, 0.7],
+              [yCin + 8, mezcla(aC, aH, 0.62), mezcla(aC * 0.74, aH * 0.72, 0.55), 0],
+              [yCad, aH, aH * 0.72, -0.3],
+              [yCad + 9, aH * 0.96, aH * 0.68, -0.3],
+            ]),
+            pecho = m.sepBusto / 2,
+            altoPecho = 3.2 + Math.max(0, m.busto - m.torax) * 0.16;
+          // Torso, separado sep cm. Con ropa, la tela no se mete entre los pechos y baja más derecha hasta la cintura
+          function torso(ang, y, sep = 0) {
+            const [a, b, z] = corte(y),
+              sn = Math.sin(ang),
+              cs = Math.cos(ang),
+              x = (a + sep) * Math.sign(sn) * Math.abs(sn) ** 0.94;
+            let fondo = z + (b + sep) * Math.sign(cs) * Math.abs(cs) ** 0.94;
+            if (cs > 0) {
+              const dx = Math.max(0, Math.abs(x) - pecho),
+                lado =
+                  sep && Math.abs(x) < pecho
+                    ? mezcla(1, 0.9, 1 - Math.abs(x) / pecho)
+                    : campana(Math.abs(x) - pecho, 5.4),
+                dy = y - yBusto,
+                alto = dy < 0 ? campana(dy, 7.5) : sep ? 1 - escalon(yBusto, yCin + 1, y) : campana(dy, 5);
+              fondo += altoPecho * (sep ? Math.min(lado, campana(dx, 5.4)) : lado) * alto * escalon(0, 0.35, cs);
+            } else fondo -= 2.4 * campana(Math.abs(x) - 6.5, 6) * campana(y - yCad - 1, 8) * escalon(0, 0.4, -cs);
+            return [x, y, fondo];
+          }
+          // Brazo: eje apenas separado del cuerpo y con el codo flexionado
+          const largo = m.largoManga,
+            eje = (d) => {
+              const t = d / largo;
+              return [hx - 3.4 + Math.sin(0.23) * d + 0.6 * t, 6.4 + Math.cos(0.23) * d * 0.99, -1 + 5.5 * t * t];
+            },
+            tubo = (ang, d, rx, rz) => {
+              const [x, y, z] = eje(d);
+              return [
+                x + Math.cos(0.23) * rx * Math.sin(ang),
+                y - Math.sin(0.23) * rx * Math.sin(ang),
+                z + rz * Math.cos(ang),
+              ];
+            },
+            brazo = curvaPor([
+              [-3.5, 0.6, 0.6],
+              [-2.4, 3.2, 3.4],
+              [0, 4.7, 5.1],
+              [5, 4.9, 5.4],
+              [largo * 0.35, 4.2, 4.6],
+              [largo * 0.55, 3.6, 3.8],
+              [largo * 0.68, 3.7, 3.8],
+              [largo, 2.4, 2.1],
+              [largo + 5, 2, 3.7],
+              [largo + 11, 1.6, 3.5],
+              [largo + 17, 0.9, 1.9],
+              [largo + 18.5, 0.1, 0.2],
+            ]),
+            pierna = curvaPor([
+              [yCad - 4, aH * 0.46, aH * 0.62, aH * 0.5, -0.4],
+              [yCad + 8, aH * 0.47, aH * 0.58, aH * 0.5, -0.2],
+              [mezcla(yCin, piso, 0.42), aH * 0.38, aH * 0.44, aH * 0.47, 0.4],
+              [mezcla(yCin, piso, 0.54), 5.6, 6, aH * 0.43, 0.6],
+              [mezcla(yCin, piso, 0.67), 5.5, 6, aH * 0.41, -0.8],
+              [mezcla(yCin, piso, 0.86), 3.5, 3.9, aH * 0.39, -0.9],
+              [piso - 7, 3.2, 4, aH * 0.38, -0.6],
+              [piso - 3, 3.6, 6.8, aH * 0.38, 2.4],
+              [piso, 4, 9.4, aH * 0.38, 4.2],
+            ]),
+            lisa = (p) => ({ p, tono: 1, c: 1 }),
+            cuerpo = [
+              { de: -11, a: yCad + 8, n: 120, f: (g, y) => lisa(torso(g, y)) },
+              // Cabeza de maniquí, sin rasgos
+              {
+                de: 0,
+                a: Math.PI,
+                n: 50,
+                f: (g, t) => {
+                  const w = Math.sin(t) * (t > Math.PI / 2 ? 1 - 0.1 * escalon(Math.PI / 2, Math.PI, t) : 1);
+                  return lisa([7.4 * w * Math.sin(g), -17 - 11.6 * Math.cos(t), 2.4 + 9.2 * w * Math.cos(g)]);
+                },
+              },
+              ...[1, -1].flatMap((e) => [
+                {
+                  de: -3.5,
+                  a: largo + 18.5,
+                  espejo: e < 0,
+                  n: 90,
+                  f: (g, d) => {
+                    const [rx, rz] = brazo(d),
+                      [x, y, z] = tubo(g, d, rx, rz);
+                    return lisa([e * x, y, z]);
+                  },
+                },
+                {
+                  de: yCad - 4,
+                  a: piso,
+                  espejo: e < 0,
+                  n: 90,
+                  f: (g, y) => {
+                    const [rx, rz, x, z] = pierna(y);
+                    return lisa([e * (x + rx * Math.sin(g)), y, z + rz * Math.cos(g)]);
+                  },
+                },
+              ]),
+            ];
+
+          // ----- Corpiño -----
+          const real = (l) => (punto ? arribaRemera(m, op, l) : corpinoPlano(m, op, l)).esc[0]?.[1] ?? yAx,
+            hondo = { del: real('delantero'), tra: real('trasero') + (punto ? 0 : 2) },
+            // Distancia al borde del escote y de la sisa: positiva donde hay tela
+            tela = ([x, y, z]) => {
+              const ax = Math.abs(x),
+                del = z > corte(y)[2],
+                sisa =
+                  y > yAx
+                    ? 9
+                    : hx -
+                      2.4 -
+                      2.2 * Math.sin((Math.PI * Math.max(y - 3, 0)) / (yAx - 3)) +
+                      9 * escalon(yAx - 5, yAx, y) -
+                      ax;
+              if (descubierto) return sin ? y - (yAx - 4) - 4 * (ax / aB) ** 3 : y - (yAx - 5);
+              if (halter) {
+                if (!del) return y < 0 ? Math.min(y + 4, -1 - y) : y - yAx;
+                // Adelante, dos tiras suben por los costados del cuello y siguen por atrás
+                const abre = 7.4 + (aB + 1 - 7.4) * escalon(2, yAx, y) ** 1.5,
+                  cuello = y < 0 ? ax - mezcla(6, 4.8, -y / 2) : (Math.hypot(x / 6, y / 8) - 1) * 6;
+                return Math.min(y + 4, cuello, y > yAx || y < -1 ? 9 : abre - ax);
+              }
+              const h = del ? hondo.del : hondo.tra;
+              let cuello;
+              if (punto && sin) {
+                // Musculosa: bretel de 4 cm
+                const c = nw + m.largoHombro * 0.42,
+                  dentro =
+                    op.escote === 'Cuadrado'
+                      ? Math.max(ax - c + 2, y - h)
+                      : op.escote === 'En V' && del
+                        ? ax - (c - 2) * (1 - y / h)
+                        : y > h * 0.45
+                          ? (Math.hypot(ax / (c - 2), (y - h * 0.45) / (h * 0.55)) - 1) * 5
+                          : ax - c + 2,
+                  afuera = y > yAx ? 9 : c + 2 + 9 * escalon(yAx * 0.45, yAx, y) - ax;
+                return Math.min(dentro, afuera);
+              }
+              if (op.escote === 'Cuadrado') cuello = Math.max(ax - nw - 1.6, y - h);
+              else if (op.escote === 'En V' && del) cuello = (ax - nw * (1 - y / h)) * 0.85;
+              else cuello = y < 0 ? ax - nw : (Math.hypot(ax / nw, y / h) - 1) * Math.min(h, nw);
+              return sin ? Math.min(cuello, sisa) : cuello;
+            },
+            // Costuras y pinzas: líneas finas más oscuras
+            raya = (d, w = 0.16) => 1 - 0.42 * campana(d, w),
+            xPinza = pecho * 0.94,
+            corpino = {
+              de: halter ? -5 : -1.5,
+              a: yCin,
+              n: 190,
+              f: (g, y) => {
+                const sep = 0.8 + (punto ? 0 : 0.22 * campana(y - yCin + 5, 6) * Math.sin(g * 9 + y * 0.5) * 0.5),
+                  p = torso(g, y, sep),
+                  [x, , z] = p,
+                  del = z > 0,
+                  ax = Math.abs(x),
+                  c = tela(p);
+                let tono = c < 3 ? raya(c - 0.9, 0.12) * 0.12 + 0.88 : 1;
+                if (!punto) {
+                  const abajo = del
+                    ? yBusto + (descubierto || halter ? 2.5 : 5)
+                    : yAx + (descubierto || halter ? 4 : 0);
+                  if (y > abajo) tono *= raya(ax - xPinza);
+                  if (del && !descubierto && !halter && y < yBusto)
+                    tono *= raya(ax - mezcla(nw + (m.largoHombro / 3 + 1) * 0.9, xPinza, (y - 2) / (yBusto - 2)));
+                  if (!del) tono *= raya(x, 0.2);
+                }
+                return { p, tono: tono * raya(y - yCin, 0.3), c };
+              },
+            };
+
+          // ----- Falda -----
+          const L = largoPrenda(),
+            hd = m.alturaCadera,
+            gruesa = tela3D().gruesa,
+            sobra = contornoFalda(m, L) - m.cadera,
+            conVuelo = sobra > 30,
+            pliegues = Math.max(5, Math.min(gruesa ? 9 : 15, Math.round(contornoFalda(m, L) / (gruesa ? 27 : 19)))),
+            tajo = tajoListo() ? op.tajo : null,
+            falda = {
+              de: 0,
+              a: L,
+              n: 170,
+              vueltas: 420,
+              f: (g, d) => {
+                const y = yCin + d,
+                  // Debajo de la cadera deja de seguir al cuerpo, sin escalón
+                  [a, b, z] = corte(yCad - 4 * Math.log(1 + Math.exp((yCad - y) / 4))),
+                  piel = perimetro(a, b),
+                  total = contornoFalda(m, d),
+                  extra = Math.max(0, total - piel),
+                  t = d / L,
+                  // Parte del vuelo separa la falda del cuerpo y el resto forma pliegues
+                  vuelta = conVuelo
+                    ? piel + extra * mezcla(0.12, 0.52, t * 1.2)
+                    : d < hd
+                      ? Math.max(piel, mezcla(m.cintura, total, Math.sin((Math.PI * d) / hd / 2)))
+                      : total,
+                  k = mezcla(b / a, conVuelo ? 0.92 : 0.74, conVuelo ? t : 0),
+                  minimo = 1 - 0.16 * escalon(yCad, yCad + 28, y),
+                  sa = Math.max(semieje(vuelta, k), a * minimo) + 0.8,
+                  sb = Math.max(semieje(vuelta, k) * k, b * minimo) + 0.8,
+                  radio = (sa + sb) / 2,
+                  fase = pliegues * g + 0.9 * Math.sin(2 * g + 0.7) + 0.6 * Math.sin(3 * g + 2),
+                  onda = Math.cos(fase),
+                  exceso = Math.max(0, total / perimetro(sa, sb) - 1),
+                  // Raíz suavizada, para que los pliegues no aparezcan de golpe
+                  holgado = exceso / Math.sqrt(exceso + 0.12),
+                  alto = conVuelo
+                    ? Math.min(((2 * radio) / pliegues) * holgado, radio * 0.2) *
+                      escalon(esFruncida() ? 0 : (hd * 0.5) / L, esFruncida() ? 0.75 : 1, t) *
+                      (1 + 0.25 * Math.sin(5 * g + 1))
+                    : 0;
+                let r = alto * (onda + 0.25 * Math.cos(2 * fase)),
+                  tono = 1;
+                // Frunces finos en la cintura, que se abren hacia abajo
+                if (esFruncida()) {
+                  const fino =
+                    Math.cos(46 * g + 3 * Math.sin(4 * g)) * 0.42 * (1 - escalon(0, 0.35, t)) * escalon(0, 0.03, t);
+                  r += fino + 1.4 * escalon(0, 0.2, t) * (1 - t * 0.4);
+                  tono *= 1 + fino * 0.25;
+                }
+                if (!conVuelo) r += 0.12 * Math.sin(g * 7 + d * 0.12) * escalon(0.2, 0.9, t);
+                // Glúteos: la falda ajustada los sigue
+                const cs = Math.cos(g),
+                  sn = Math.sin(g),
+                  cola = cs < 0 && !conVuelo ? 2 * campana(y - yCad - 1, 9) * escalon(0, 0.5, -cs) : 0,
+                  ex = mezcla(0.94, 1, (d - hd) / 20),
+                  p = [
+                    (sa + r) * Math.sign(sn) * Math.abs(sn) ** ex,
+                    y,
+                    z + (sb + r + cola) * Math.sign(cs) * Math.abs(cs) ** ex,
+                  ];
+                tono *= 1 + Math.min(alto / 1.2, 1) * 0.13 * (onda - 0.6) * escalon(0.15, 0.7, t);
+                const lejos = (centro) => {
+                  const v = Math.atan2(Math.sin(g - centro), Math.cos(g - centro));
+                  return Math.abs(v) * radio;
+                };
+                // Costuras y pinzas
+                if (gajos()) for (let i = 0; i < gajos(); i++) tono *= raya(lejos((2 * Math.PI * i) / gajos()), 0.2);
+                else tono *= raya(lejos(Math.PI / 2)) * raya(lejos(-Math.PI / 2));
+                if (!punto) {
+                  tono *= raya(lejos(Math.PI), 0.2);
+                  if (esFalda(FORMA_FALDA) && d < (cs > 0 ? m.largoPinzaDel : m.largoPinzaTra))
+                    tono *= raya(Math.abs(p[0]) - xPinza);
+                }
+                tono *= raya(d, 0.3) * (0.88 + 0.12 * raya(L - d - 2, 0.12));
+                // Tajo: se abre desde arriba hacia el ruedo
+                let c = 1;
+                if (tajo) {
+                  const sube = d - (L - S.largoTajo),
+                    centros =
+                      tajo === 'Adelante al centro'
+                        ? [0]
+                        : tajo === 'Atrás al centro'
+                          ? [Math.PI]
+                          : gajos()
+                            ? [Math.PI / (gajos() === 6 ? 3 : 2)]
+                            : [Math.PI / 2, -Math.PI / 2];
+                  for (const q0 of centros)
+                    c = Math.min(c, sube > 0 ? lejos(q0) - 0.15 - sube * 0.13 : Math.hypot(lejos(q0), sube) - 0.1);
+                }
+                return { p, tono, c };
+              },
+            },
+            ropa = [corpino, falda];
+
+          // ----- Mangas -----
+          if (!sin) {
+            const medida = punto
+                ? { w: m.alturaAxila - 1.5, copa: largo / 6 }
+                : { w: anchoAxila(m) * 1.5 + S.holgura, copa: 12 },
+              total = { Corta: medida.copa + 13, 'Tres cuartos': largo * 0.75, Larga: largo }[op.manga],
+              boca = medida.w + ((m.puno / 2 - medida.w) * (total - medida.copa)) / (largo - medida.copa);
+            for (const e of [1, -1])
+              ropa.push({
+                de: -3.6,
+                a: total - 1,
+                espejo: e < 0,
+                n: 110,
+                f: (g, d) => {
+                  const [bx, bz] = brazo(d),
+                    // Contorno de la manga del molde, y pegada al hombro arriba
+                    rm = mezcla(medida.w, boca, (d - medida.copa) / (total - medida.copa)) / Math.PI,
+                    t = escalon(2, 12, d),
+                    arruga =
+                      (0.16 * Math.sin(d * 0.75 + 2.4 * Math.cos(g + e)) * campana(d - largo * 0.5, 11) +
+                        0.14 * Math.sin(d * 0.9 + 3 * Math.sin(g - e)) * campana(d - 10, 7)) *
+                      (punto ? 0.6 : 1),
+                    rx = Math.max(bx + 0.8, mezcla(bx + 0.8, rm * 0.94, t)) + arruga,
+                    rz = Math.max(bz + 0.8, mezcla(bz + 0.8, rm * 1.05, t)) + arruga,
+                    [x, y, z] = tubo(g, d, rx, rz);
+                  return {
+                    p: [e * x, y, z],
+                    tono: (1 + arruga * 0.2) * (0.88 + 0.12 * raya(total - 1 - d - 2, 0.12)),
+                    c: descubierto ? y - (yAx - 5) : 1,
+                  };
+                },
+              });
+          }
+          return { cuerpo, ropa, piso };
+        }
+        const tela3D = () => ({ gruesa: tela().gr === 'gruesa' });
+
+        const TRES = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+        const escena3D = { lista: null, giro: 0.45, meta: null };
+        const NOTA_3D =
+          'Arrastrá para girarlo. Usa tus medidas y las opciones elegidas; la caída es aproximada y el color es de ejemplo.';
+        async function preparar3D() {
+          const T = await import(TRES),
+            lienzo = $('#vista3d'),
+            render3 = new T.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true }),
+            escena = new T.Scene(),
+            camara = new T.PerspectiveCamera(24, 1, 50, 900),
+            grupo = new T.Group();
+          render3.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          render3.shadowMap.enabled = true;
+          render3.shadowMap.type = T.PCFShadowMap;
+          render3.toneMapping = T.ACESFilmicToneMapping;
+          render3.toneMappingExposure = 0.95;
+          escena.add(grupo, new T.HemisphereLight(0xffffff, 0xb9aaa4, 1.7));
+          const luz = (color, fuerza, x, y, z) => {
+              const l = new T.DirectionalLight(color, fuerza);
+              l.position.set(x, y, z);
+              escena.add(l);
+              return l;
+            },
+            principal = luz(0xfff3e6, 2.5, -90, 150, 200);
+          luz(0xdfe8ff, 0.7, 180, 40, 110);
+          luz(0xffffff, 1.3, 60, 110, -200);
+          principal.castShadow = true;
+          principal.shadow.mapSize.set(2048, 2048);
+          Object.assign(principal.shadow.camera, {
+            left: -150,
+            right: 150,
+            top: 150,
+            bottom: -150,
+            near: 20,
+            far: 700,
+          });
+          principal.shadow.bias = -0.0006;
+          principal.shadow.normalBias = 0.5;
+          principal.shadow.radius = 7;
+          const suelo = new T.Mesh(new T.CircleGeometry(400, 48), new T.ShadowMaterial({ opacity: 0.16 }));
+          suelo.rotation.x = -Math.PI / 2;
+          suelo.receiveShadow = true;
+          escena.add(suelo);
+          // Trama de la tela: relieve muy fino
+          const trama = document.createElement('canvas');
+          trama.width = trama.height = 64;
+          const tx = trama.getContext('2d'),
+            px = tx.createImageData(64, 64);
+          for (let i = 0; i < 64 * 64; i++) {
+            const x = i % 64,
+              y = (i / 64) | 0,
+              v =
+                128 + 50 * Math.sin((x * Math.PI) / 4) * Math.sin((y * Math.PI) / 4) + 30 * (Math.sin(i * 12.9898) % 1);
+            px.data.set([v, v, v, 255], i * 4);
+          }
+          tx.putImageData(px, 0, 0);
+          const relieve = new T.CanvasTexture(trama);
+          relieve.wrapS = relieve.wrapT = T.RepeatWrapping;
+          relieve.anisotropy = 4;
+          const maniqui = new T.MeshStandardMaterial({ color: 0xd9cbc2, roughness: 0.62 }),
+            tejido = new T.MeshPhysicalMaterial({
+              color: 0x9d2f4c,
+              roughness: 0.86,
+              sheen: 0.5,
+              sheenRoughness: 0.6,
+              sheenColor: new T.Color(0xffc9d6),
+              vertexColors: true,
+              side: T.DoubleSide,
+              shadowSide: T.DoubleSide,
+              bumpMap: relieve,
+              bumpScale: 1.2,
+            });
+          // Recorta la tela en los bordes del escote, la sisa y el tajo
+          const recortarSombra = (mat) => {
+            mat.onBeforeCompile = (sh) => {
+              sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute float borde;\nvarying float vBorde;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBorde = borde;');
+              sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vBorde;')
+                .replace('void main() {', 'void main() {\nif (vBorde < 0.0) discard;');
+            };
+            return mat;
+          };
+          const recortar = (mat) => {
+            mat.onBeforeCompile = (sh) => {
+              sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute float borde;\nvarying float vBorde;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBorde = borde;');
+              sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vBorde;')
+                .replace(
+                  'void main() {',
+                  'void main() {\nfloat vB = vBorde / fwidth(vBorde) + 0.5;\nif (vB <= 0.0) discard;',
+                )
+                .replace(
+                  '#include <dithering_fragment>',
+                  '#include <dithering_fragment>\ngl_FragColor.a = min(vB, 1.0);',
+                );
+            };
+            return mat;
+          };
+          recortar(tejido);
+          tejido.alphaToCoverage = true;
+          // En la sombra el recorte es simple: ahí el canal alfa guarda la profundidad
+          const sombra = recortarSombra(
+            new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide }),
+          );
+          function malla({ de, a, n, vueltas = 220, espejo, f }, piso, ropa) {
+            const pos = [],
+              col = [],
+              uv = [],
+              borde = [],
+              idx = [],
+              fila = vueltas + 1;
+            for (let i = 0; i <= n; i++)
+              for (let j = 0; j <= vueltas; j++) {
+                const v = de + ((a - de) * i) / n,
+                  { p, tono, c } = f((2 * Math.PI * j) / vueltas, v);
+                pos.push(p[0], piso - p[1], p[2]);
+                col.push(tono, tono, tono);
+                uv.push((j / vueltas) * 40, v / 2.6);
+                borde.push(c);
+                if (i < n && j < vueltas) {
+                  const k = i * fila + j;
+                  if (espejo) idx.push(k, k + 1, k + fila, k + 1, k + fila + 1, k + fila);
+                  else idx.push(k, k + fila, k + 1, k + 1, k + fila, k + fila + 1);
+                }
+              }
+            const g = new T.BufferGeometry();
+            g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+            g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+            g.setAttribute('borde', new T.Float32BufferAttribute(borde, 1));
+            if (ropa) g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+            g.setIndex(idx);
+            g.computeVertexNormals();
+            // Une las normales del primer y el último punto de cada vuelta, para que no se note la unión
+            const nn = g.attributes.normal;
+            for (let i = 0; i <= n; i++) {
+              const [p, u] = [i * fila, i * fila + vueltas],
+                s = new T.Vector3(
+                  nn.getX(p) + nn.getX(u),
+                  nn.getY(p) + nn.getY(u),
+                  nn.getZ(p) + nn.getZ(u),
+                ).normalize();
+              nn.setXYZ(p, s.x, s.y, s.z);
+              nn.setXYZ(u, s.x, s.y, s.z);
+            }
+            const o = new T.Mesh(g, ropa ? tejido : maniqui);
+            if (ropa) o.customDepthMaterial = sombra;
+            o.castShadow = o.receiveShadow = true;
+            return o;
+          }
+          let pedido = 0;
+          const pintar = () => {
+              pedido = 0;
+              if (escena3D.meta != null) {
+                escena3D.giro += (escena3D.meta - escena3D.giro) * 0.18;
+                if (Math.abs(escena3D.meta - escena3D.giro) < 0.005) {
+                  escena3D.giro = escena3D.meta;
+                  escena3D.meta = null;
+                } else pedir();
+              }
+              grupo.rotation.y = escena3D.giro;
+              render3.render(escena, camara);
+            },
+            pedir = () => {
+              pedido ||= requestAnimationFrame(pintar);
+            },
+            medir = () => {
+              const w = lienzo.clientWidth,
+                h = lienzo.clientHeight;
+              if (!w || !h) return;
+              render3.setSize(w, h, false);
+              camara.aspect = w / h;
+              const alto = camara.userData.alto || 165;
+              // Entra el maniquí entero, también en pantallas angostas
+              camara.position.set(
+                0,
+                alto * 0.56,
+                Math.max(alto * 1.12, (100 / camara.aspect) * 1.05) / (2 * Math.tan((12 * Math.PI) / 180)),
+              );
+              camara.lookAt(0, alto * 0.49, 0);
+              camara.updateProjectionMatrix();
+              pedir();
+            };
+          new ResizeObserver(medir).observe(lienzo);
+          let x0 = null;
+          lienzo.addEventListener('pointerdown', (e) => {
+            x0 = e.clientX;
+            escena3D.meta = null;
+            lienzo.setPointerCapture(e.pointerId);
+          });
+          lienzo.addEventListener('pointermove', (e) => {
+            if (x0 == null) return;
+            escena3D.giro += (e.clientX - x0) * 0.011;
+            x0 = e.clientX;
+            pedir();
+          });
+          for (const ev of ['pointerup', 'pointercancel']) lienzo.addEventListener(ev, () => (x0 = null));
+          document.querySelectorAll('[data-giro]').forEach((b) =>
+            b.addEventListener('click', () => {
+              // Vuelve por el camino más corto
+              const v = (-b.dataset.giro * Math.PI) / 180,
+                vuelta = 2 * Math.PI;
+              escena3D.meta = v + Math.round((escena3D.giro - v) / vuelta) * vuelta;
+              pedir();
+            }),
+          );
+          return (m, op) => {
+            const { cuerpo, ropa, piso } = superficies(m, op);
+            grupo.children.forEach((o) => o.geometry.dispose());
+            grupo.clear();
+            grupo.add(...cuerpo.map((c) => malla(c, piso, false)), ...ropa.map((c) => malla(c, piso, true)));
+            camara.userData.alto = piso + 30;
+            principal.target.position.set(0, piso * 0.55, 0);
+            principal.position.set(-90, piso * 0.55 + 150, 200);
+            escena.add(principal.target);
+            medir();
+          };
+        }
+        let espera3D;
+        function mostrar3D() {
+          $('#puesto').hidden = !esVestido();
+          if (!esVestido()) return;
+          const { op } = S;
+          $('#vista3d').setAttribute(
+            'aria-label',
+            `Vestido puesto sobre un maniquí. Escote: ${op.escote}. Manga: ${op.manga}. Falda: ${op.forma}. Largo: ${fmt(largoPrenda())} cm desde la cintura.`,
+          );
+          // Al escribir medidas, espera un momento antes de rehacerlo
+          clearTimeout(espera3D);
+          espera3D = setTimeout(async () => {
+            try {
+              escena3D.lista ||= preparar3D();
+              const armar = await escena3D.lista;
+              if (!esVestido()) return;
+              armar(S.m, S.op);
+              $('#nota3d').textContent = NOTA_3D;
+            } catch {
+              escena3D.lista = null;
+              $('#vista3d').hidden = true;
+              $('#nota3d').textContent =
+                'No se pudo cargar la vista en 3D. Puede ser la conexión o el navegador: el molde de abajo funciona igual.';
+            }
+          }, 60);
+        }
+
         // ---------- Instrucciones ----------
         const PASOS = {
           pantalon: [
@@ -3878,6 +4556,7 @@
           pintarLargo(true);
           pintarTajo(true);
           dibujar();
+          mostrar3D();
           instrucciones();
           guardar();
         }
