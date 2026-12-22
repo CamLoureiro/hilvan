@@ -1595,7 +1595,17 @@
               'anchoPinzaTra',
             ],
             op: {
-              forma: ['Recta', 'Tubo', 'Evasé', 'Plato'],
+              forma: [
+                'Recta',
+                'Tubo',
+                'Evasé',
+                'Media plato',
+                'Tres cuartos de plato',
+                'Plato',
+                'Fruncida',
+                '6 gajos',
+                '8 gajos',
+              ],
               largo: ['Mini', 'Rodilla', 'Midi', 'Larga'],
               tajo: ['Sin tajo', 'Adelante al centro', 'Atrás al centro', 'Al costado'],
               cintura: ['Pretina con cierre', 'Con elástico'],
@@ -1670,10 +1680,13 @@
           S.m = m;
         }
 
-        // La falda plato no tiene costura al centro: el tajo solo puede ir al costado
+        // La falda plato y la de gajos no tienen costura al centro: el tajo solo puede ir al costado
+        const GAJOS = { '6 gajos': 6, '8 gajos': 8 };
         const opcionesDe = (prenda, sel) => {
           const op = PRENDAS[prenda].op;
-          return sel?.forma === 'Plato' ? { ...op, tajo: op.tajo.filter((t) => !t.endsWith('al centro')) } : op;
+          return sel?.forma === 'Plato' || GAJOS[sel?.forma]
+            ? { ...op, tajo: op.tajo.filter((t) => !t.endsWith('al centro')) }
+            : op;
         };
         function opcionesHTML(prenda, pref, sel) {
           return Object.entries(opcionesDe(prenda, sel))
@@ -1724,7 +1737,9 @@
         // Las pinzas no se piden en tela de punto, porque ahí no van
         const medidasUsadas = () => [
           ...PRENDAS[S.prenda].med.filter(
-            (k) => !(k.includes('Pinza') && (esPunto() || sinPinzaFalda())) && !(k === 'cadera' && platoConCierre()),
+            (k) =>
+              !(k.includes('Pinza') && (esPunto() || sinPinzaFalda())) &&
+              !(k === 'cadera' && esPlato() && !conElastico()),
           ),
           // La falda larga llega al piso: usa la misma medida que el pantalón
           ...(S.prenda === 'falda' && S.op.largo === 'Larga' && S.largoFalda == null ? ['largoPantalon'] : []),
@@ -1774,9 +1789,14 @@
         // Tajo de la falda: la posición se elige y el largo se escribe a mano
         const esPlato = () => S.prenda === 'falda' && S.op.forma === 'Plato';
         const conElastico = () => S.prenda === 'falda' && S.op.cintura === 'Con elástico';
-        const sinPinzaFalda = () => esPlato() || conElastico();
-        // Es la única falda que no usa la cadera: sale solo de la cintura
-        const platoConCierre = () => esPlato() && !conElastico();
+        const esFalda = (tabla) => S.prenda === 'falda' && S.op.forma in tabla;
+        const esSector = () => esFalda(SECTOR);
+        const esFruncida = () => S.prenda === 'falda' && S.op.forma === 'Fruncida';
+        const gajos = () => (S.prenda === 'falda' && GAJOS[S.op.forma]) || 0;
+        // Solo la recta, la tubo y la evasé llevan pinzas
+        const sinPinzaFalda = () => conElastico() || (S.prenda === 'falda' && !esFalda(FORMA_FALDA));
+        // Con cierre, estas faldas salen de la cintura: no se les suma holgura en la cadera
+        const saleDeCintura = () => !conElastico() && (esPlato() || esSector() || esFruncida());
         const llevaTajo = () => S.prenda === 'falda' && S.op.tajo !== 'Sin tajo';
         // Empieza al menos 5 cm por debajo de la cadera, para no abrir la zona más ajustada
         const maxTajo = () => Math.floor(largoFalda() - S.m.alturaCadera - 5);
@@ -1798,7 +1818,7 @@
         }
         // Holgura en tejido plano: se suma a cada cuarto de cadera (y de busto, en el vestido). La cintura va justa
         function pintarHolgura(escribiendo) {
-          $('#bloqueHolgura').hidden = esPunto() || platoConCierre();
+          $('#bloqueHolgura').hidden = esPunto() || saleDeCintura();
           if ($('#bloqueHolgura').hidden) return;
           if (!escribiendo) $('#holgura').value = S.holgura;
           const g = HOLGURA[tela().gr],
@@ -1894,7 +1914,7 @@
         // Vista del tajo: 4 cm, como en la falda tubo de Fragor
         const VISTA_TAJO = 4;
         // Agrega la vista a la línea de corte. El tajo va de a (arriba) a b (ruedo) y n apunta hacia afuera de la pieza
-        function conVista(corte, P, { a, b, n }, mg) {
+        function conVista(corte, P, { a, b, n, sube }, mg) {
           const mas = (p, d) => [p[0] + n[0] * d, p[1] + n[1] * d],
             i = P.indexOf(b),
             // La vista baja en línea con el tajo hasta el margen del ruedo
@@ -1905,7 +1925,7 @@
           return [
             ...corte.slice(0, i),
             // Al centro el contorno sube por el tajo; al costado, baja
-            ...(i === P.length - 1 || esPlato() ? [abajo, ...arriba.reverse()] : [...arriba, abajo]),
+            ...(i === P.length - 1 || sube ? [abajo, ...arriba.reverse()] : [...arriba, abajo]),
             ...corte.slice(i + 1),
           ];
         }
@@ -2014,7 +2034,7 @@
             c: '2 en espejo',
             P: [...fuera, ...arco(ri, 90, 0, 24)],
             f: false,
-            tajo: tajoListo() ? { a: [ruedo[0], R - S.largoTajo], b: ruedo, n: [-1, 0] } : null,
+            tajo: tajoListo() ? { a: [ruedo[0], R - S.largoTajo], b: ruedo, n: [-1, 0], sube: true } : null,
             g: [R * 0.16, ri + 4, R - 12],
             nt: lados.flatMap((d) => [
               [0, ri + d, -1, 0],
@@ -2024,6 +2044,108 @@
             cotas: { x: [0, ri], y: [ri, R], tx: `Radio ${fmt(ri)} cm` },
           };
         }
+        // Tajo de una pieza al doblez, con el centro en x = 0: al centro o en el costado que va de arriba a ruedo
+        function tajoDe(lado, centro, arriba, ruedo) {
+          const alCentro = S.op.tajo === (lado === 'delantera' ? 'Adelante al centro' : 'Atrás al centro');
+          if (!tajoListo()) return null;
+          if (alCentro) return { a: [0, centro[1] - S.largoTajo], b: centro, n: [-1, 0], alCentro };
+          if (S.op.tajo !== 'Al costado') return null;
+          const v = [ruedo[0] - arriba[0], ruedo[1] - arriba[1]],
+            l = Math.hypot(...v),
+            u = [v[0] / l, v[1] / l];
+          return {
+            a: [ruedo[0] - u[0] * S.largoTajo, ruedo[1] - u[1] * S.largoTajo],
+            b: ruedo,
+            n: [u[1], -u[0]],
+          };
+        }
+        // Delantera y trasera con el centro al doblez y el costado recto (media plato, tres cuartos y fruncida)
+        function paresAlDoblez(op, P, arriba, ruedo) {
+          const y0 = P[0][1],
+            centro = P.at(-1),
+            v = [ruedo[0] - arriba[0], ruedo[1] - arriba[1]],
+            l = Math.hypot(...v),
+            u = [v[0] / l, v[1] / l],
+            enCostado = (d) => [arriba[0] + u[0] * d, arriba[1] + u[1] * d, u[1], -u[0]];
+          return ['delantera', 'trasera'].map((lado) => {
+            const tajo = tajoDe(lado, centro, arriba, ruedo),
+              partida = !!tajo?.alCentro,
+              b = lado === 'delantera' && BOLSILLO[op.bolsillos];
+            let marca = null;
+            if (b) {
+              const y = Math.min(y0 + (op.bolsillos === 'Cargo' ? S.m.alturaCadera + 6 : 8), centro[1] - b.h - 8);
+              marca = [bordes(P, y)[1] - b.w - 3, y, b.w, b.h];
+            }
+            return {
+              n: `Falda ${lado}`,
+              c: partida ? '2 en espejo' : '1 al doblez',
+              P,
+              f: !partida,
+              tajo,
+              marca,
+              g: [ruedo[0] * (partida ? 0.2 : 0.1), y0 + 5, centro[1] - 14],
+              nt: [S.m.alturaCadera, ...(op.bolsillos === 'De costado' ? ABERTURA : [])].map(enCostado),
+              cotas: { x: [0, ruedo[0]], y: [y0, centro[1]] },
+            };
+          });
+        }
+        // Formas entre evasé y plato (adaptación propia). SECTOR: grados de círculo de la falda entera
+        const SECTOR = { 'Media plato': 90, 'Tres cuartos de plato': 135 };
+        const vueltaCintura = (m) => (conElastico() ? m.cadera + holgura().h : m.cintura) * red();
+        const radioSector = (m) => vueltaCintura(m) / ((SECTOR[S.op.forma] * Math.PI) / 180);
+        function sectorPiezas(m, op) {
+          // Cada pieza es la mitad de la falda y va al doblez: se dibuja un cuarto del ángulo
+          const ang = (SECTOR[op.forma] * Math.PI) / 180 / 4,
+            ri = radioSector(m),
+            R = ri + largoFalda(),
+            arco = (rad, n) =>
+              Array.from({ length: n + 1 }, (_, i) => [rad * Math.sin((ang * i) / n), rad * Math.cos((ang * i) / n)]),
+            cintura = arco(ri, 14),
+            ruedo = arco(R, 20).reverse();
+          return paresAlDoblez(op, [...cintura, ...ruedo], cintura.at(-1), ruedo[0]);
+        }
+        // Fruncida: el doble de la cintura (una vez y media en telas gruesas), y siempre más ancha que la cadera
+        const vueltaFruncida = (m) =>
+          Math.max(m.cintura * (tela().gr === 'gruesa' ? 1.5 : 2), (m.cadera + holgura().h) * 1.2);
+        function fruncidaPiezas(m, op) {
+          const w = vueltaFruncida(m) / 4,
+            L = largoFalda(),
+            ruedo = [w, L];
+          return paresAlDoblez(op, [[0, 0], [w, 0], ruedo, [0, L]], [w, 0], ruedo);
+        }
+        // Gajos: todos iguales, ajustados hasta la cadera. Cada costura suma 4 cm por lado en el ruedo
+        const VUELO_GAJO = 4;
+        function gajoPieza(m, op) {
+          const n = gajos(),
+            L = largoFalda(),
+            hd = m.alturaCadera,
+            ca = ((m.cadera + holgura().h) * red()) / n / 2,
+            ci = conElastico() ? ca : (m.cintura * red()) / n / 2,
+            ru = ca + VUELO_GAJO,
+            derecha = [[ci, 0], ...q([ci, 0], [ca, hd * 0.4], [ca, hd], 8), [ru, L - 0.5]],
+            izquierda = derecha.map(([x, y]) => [-x, y]).reverse(),
+            b = izquierda[0],
+            v = [b[0] + ca, b[1] - hd],
+            l = Math.hypot(...v),
+            P = [...derecha, ...q([ru, L - 0.5], [0, L + 0.5], b, 10).slice(0, -1), ...izquierda];
+          return {
+            n: 'Gajo',
+            c: String(n),
+            P,
+            f: false,
+            tajo: tajoListo()
+              ? {
+                  a: [b[0] - (v[0] / l) * S.largoTajo, b[1] - (v[1] / l) * S.largoTajo],
+                  b,
+                  n: [-v[1] / l, v[0] / l],
+                  sube: true,
+                }
+              : null,
+            g: [-ca * 0.35, L * 0.2, L * 0.72],
+            nt: [hd, ...(op.bolsillos === 'De costado' ? ABERTURA : [])].map((y) => [bordes(P, y)[1], y]),
+          };
+        }
+
         // Bolsillos (adaptación propia, no están en Fragor). La abertura del de costado va de 5 a 20 cm de la cintura
         const ABERTURA = [5, 20];
         const BOLSILLO = { Parche: { w: 15, h: 17 }, Cargo: { w: 16, h: 19 } };
@@ -2077,7 +2199,15 @@
           return { ...pretina({ cintura: vuelta }, 0, 7), n: 'Pretina' };
         }
         function faldaCompleta(m, op) {
-          const piezas = esPlato() ? [platoPieza(m, op)] : faldaPiezas(m, op),
+          const piezas = esPlato()
+              ? [platoPieza(m, op)]
+              : esSector()
+                ? sectorPiezas(m, op)
+                : esFruncida()
+                  ? fruncidaPiezas(m, op)
+                  : gajos()
+                    ? [gajoPieza(m, op)]
+                    : faldaPiezas(m, op),
             vuelta = esPlato() ? Math.PI * radioPlato(m) : m.cadera * red() + holgura().h;
           // La pretina con cierre lleva 3 cm de más para el cruce
           return [...piezas, conElastico() ? pretinaElastico(vuelta) : pretina(m, 3), ...bolsillos(op)];
@@ -2517,7 +2647,7 @@
             // Rango libre para el centro del texto a la altura y, entre los límites a y b
             const libre = (y, a = -Infinity, b = Infinity) => {
               // El largo del tajo al centro ocupa el borde izquierdo
-              if (pz.tajo && !pz.f && y + fs * 1.4 > pz.tajo.a[1]) a = Math.max(a, 1.4 + fs);
+              if (pz.tajo && !pz.f && y + fs * 1.4 > pz.tajo.a[1]) a = Math.max(a, pz.tajo.a[0] + 1.4 + fs);
               const [l1, r1] = bordes(pz.P, y - fs * 0.9),
                 [l2, r2] = bordes(pz.P, y + fs * 1.4);
               return [Math.max(l1, l2, a) + fs * 0.6 + m, Math.min(r1, r2, b) - fs * 0.6 - m];
@@ -2596,9 +2726,11 @@
             r.push(
               `Marcá y cosé las pinzas de ${pinzas.length > 1 ? pinzas.join(' y ') : `la ${pinzas[0]}`}. Planchalas hacia el centro.`,
             );
-          const lugar = esPlato()
-            ? 'sobre la delantera. Antes, prendela con alfileres y probátela para elegir la altura'
-            : 'sobre la delantera, donde está marcado';
+          // Estas formas no tienen marcado el lugar del bolsillo
+          const lugar =
+            esPlato() || gajos()
+              ? 'sobre la delantera. Antes, prendela con alfileres y probátela para elegir la altura'
+              : 'sobre la delantera, donde está marcado';
           if (bol === 'Parche')
             r.push(
               `Doblá hacia adentro 3 cm del borde de arriba de cada bolsillo y pespunteá. Planchá el margen de los otros lados hacia adentro y cosé los bolsillos ${lugar}.`,
@@ -2608,6 +2740,10 @@
               'Doblá cada bolsillo por las líneas naranjas y llevá los dos pliegues al centro, para formar la tabla. Planchala y sujetala arriba y abajo.',
               `Doblá hacia adentro 3 cm del borde de arriba y pespunteá. Planchá el margen de los otros lados y cosé los bolsillos ${lugar}.`,
               'Cosé las tapas de a dos, derecho con derecho, dejando abierto el lado de arriba. Dalas vuelta, planchalas y cosé cada una 1 cm por encima de su bolsillo.',
+            );
+          if (gajos())
+            r.push(
+              `Uní los gajos en dos grupos de ${gajos() / 2}, de la cintura al ruedo: uno es la delantera y el otro, la trasera. Planchá las costuras abiertas.${alCostado ? ' Los dos gajos con la vista del tajo tienen que quedar en el mismo costado.' : ''}`,
             );
           if (alCentro) {
             const lado = tajo === 'Adelante al centro' ? 'delantera' : 'trasera';
@@ -2630,8 +2766,8 @@
           r.push(
             `Uní delantera y trasera por un costado${hasta}, derecho con derecho${esPlato() ? '' : ', haciendo coincidir los piquetes de cadera'}.${rodeo}`,
           );
-          // El tajo de la plato es uno solo: el otro costado se cose entero
-          const fin = alCostado && !esPlato() ? ' hasta donde empieza el tajo' : '';
+          // En la plato y en la de gajos, el tajo es uno solo: el otro costado se cose entero
+          const fin = alCostado && !esPlato() && !gajos() ? ' hasta donde empieza el tajo' : '';
           if (conElastico() || cierreAtras())
             r.push(`Uní el otro costado de la misma forma${fin} y planchá las costuras abiertas.`);
           else
@@ -2640,6 +2776,10 @@
               `Cerrá el resto del costado${fin} y planchá las costuras abiertas.`,
             );
           if (alCostado) r.push(vista);
+          if (esFruncida())
+            r.push(
+              'Pasá dos costuras largas (4 a 5 mm) paralelas por el borde de la cintura, una a cada lado de la línea de costura. Tirá de los hilos y repartí el frunce hasta que mida lo mismo que la pretina.',
+            );
           if (conElastico())
             r.push(
               'Cerrá la pretina en un anillo, doblala a la mitad a lo largo y unila a la cintura. Dejá 3 cm sin coser.',
@@ -2647,7 +2787,7 @@
             );
           else r.push('Uní la pretina a la cintura, doblala a la mitad y terminala por el revés.');
           r.push(
-            ...(esPlato()
+            ...(esPlato() || esSector()
               ? [
                   'Dejá la falda colgada un día entero: las partes al bies se estiran. Después emparejá el largo.',
                   'Hacé un ruedo angosto, de 1 cm o menos, para que la curva no se arrugue.',
@@ -2668,7 +2808,34 @@
                 `Con el radio de Fragor, la cintura queda unos ${fmt(Math.round((Math.PI / 3 - 1) * S.m.cintura * red()))} cm más grande que la tuya. Repartí esa diferencia al unir la pretina.`,
               );
           }
+          if (esSector()) {
+            const ancho = 2 * sectorPiezas(S.m, S.op)[0].cotas.x[1];
+            if (ancho + 2 * tela().mg > 140)
+              c.push(
+                `Abierta, cada pieza mide unos ${fmt(Math.ceil(ancho + 2 * tela().mg))} cm de ancho. Las telas comunes miden 140 a 150 cm: fijate antes de comprar.`,
+              );
+            // La media plato puede no alcanzar para quien tiene mucha diferencia entre cintura y cadera
+            const enCadera = ((SECTOR[S.op.forma] * Math.PI) / 180) * (radioSector(S.m) + S.m.alturaCadera),
+              hace = (S.m.cadera + (esPunto() ? 0 : 4)) * red();
+            if (!conElastico() && enCadera < hace)
+              c.push(
+                `En la cadera, esta falda mide ${fmt(enCadera)} cm y para que quede cómoda harían falta unos ${fmt(hace)}. Te conviene "Tres cuartos de plato" o la cintura con elástico.`,
+              );
+          }
+          if (esFruncida())
+            c.push(
+              `Sin fruncir, la cintura mide ${fmt(vueltaFruncida(S.m))} cm en total. Queda mejor en telas livianas o con caída.`,
+            );
+          if (gajos() && tajoListo())
+            c.push(
+              'La vista del tajo va solo en dos gajos, cortados en espejo. Los demás cortalos con el margen común de los dos lados.',
+            );
+          if (gajos() && S.op.bolsillos === 'De costado')
+            c.push('Los piquetes del bolsillo sirven solo en las costuras del costado: en las demás, no los marques.');
           const propias = [
+            esSector() && (S.op.forma === 'Media plato' ? 'la media plato' : 'la de tres cuartos'),
+            esFruncida() && 'la fruncida',
+            gajos() && 'la falda en gajos',
             conElastico() && 'el elástico',
             S.op.bolsillos !== 'Sin bolsillos' && 'los bolsillos',
           ].filter(Boolean);
@@ -2721,9 +2888,11 @@
                     `La vista son los ${VISTA_TAJO} cm que sobresalen al lado del tajo. Ya está sumada a la línea punteada.` +
                       (esPlato()
                         ? ' Está en un solo costado de cada pieza: esos dos lados van juntos.'
-                        : S.op.tajo === 'Al costado'
-                          ? ' Está en los dos costados: si querés un solo tajo, en el otro costado cortá con el margen común y cosé hasta el ruedo.'
-                          : ' Esa pieza no va al doblez: se cortan dos, en espejo.'),
+                        : gajos()
+                          ? ' Va solo en dos gajos, cortados en espejo.'
+                          : S.op.tajo === 'Al costado'
+                            ? ' Está en los dos costados: si querés un solo tajo, en el otro costado cortá con el margen común y cosé hasta el ruedo.'
+                            : ' Esa pieza no va al doblez: se cortan dos, en espejo.'),
                   ],
                 ]
               : []),
