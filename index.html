@@ -387,6 +387,11 @@
               <option value="pantalon">Pantalón</option>
             </select>
             <div class="opts" id="opciones"></div>
+            <div id="bloqueLargo" hidden>
+              <label for="largoFalda">Largo de la falda (cm)</label>
+              <input type="number" id="largoFalda" min="1" step="0.5" inputmode="decimal" />
+              <p class="note" id="largoNota"></p>
+            </div>
             <div id="tajo" hidden>
               <label for="largoTajo">Largo del tajo (cm)</label>
               <input type="number" id="largoTajo" min="1" step="0.5" inputmode="decimal" />
@@ -396,6 +401,12 @@
             <label for="tela">Tela</label>
             <select id="tela"></select>
             <p class="note" id="telaNota"></p>
+            <div id="bloqueHolgura" hidden>
+              <label for="holgura">Holgura por cuarto (cm)</label>
+              <input type="number" id="holgura" min="0" max="10" step="0.5" inputmode="decimal" />
+              <p class="note" id="holguraNota"></p>
+              <p class="note" id="holguraReco"></p>
+            </div>
             <div class="punto" id="punto" hidden>
               <label for="estira">¿Hasta dónde llegan 10 cm de tela estirada? (cm, opcional)</label>
               <input type="number" id="estira" min="10" max="30" step="0.1" inputmode="decimal" />
@@ -788,19 +799,19 @@
         <div class="card">
           <h2>Telas, agujas e hilos</h2>
           <p class="small">
-            Cómo combinarlos para el mejor acabado. Al elegir una tela en el molde, se aplican su margen de costura y
-            estas sugerencias.
+            Cómo combinarlos para el mejor acabado. Las telas que se cosen igual están juntas. Al elegir una tela en el
+            molde, se aplican su margen de costura y estas sugerencias.
           </p>
           <table class="stack">
             <thead>
               <tr>
-                <th>Tela</th>
+                <th>Grupo</th>
                 <th>Tipo</th>
                 <th>Aguja</th>
                 <th>Hilo</th>
                 <th>Puntada</th>
                 <th>Margen</th>
-                <th>Nota</th>
+                <th>Telas</th>
               </tr>
             </thead>
             <tbody id="tablaTelas"></tbody>
@@ -830,7 +841,7 @@
               en Drive”: van a la carpeta privada “Prendas” de tu Drive. Para eso Google te pide otro permiso, que solo
               alcanza a los archivos que crea Hilván.
             </li>
-            <li>El trazado de la remera sigue el método del curso de Fragor Atelier.</li>
+            <li>Los trazados de la falda y la remera siguen el método del curso de Fragor Atelier.</li>
           </ul>
         </div>
       </section>
@@ -934,6 +945,29 @@
             c: 'De la punta del hombro a la muñeca, con el brazo apenas flexionado.',
             e: (m) => m.altura * 0.36,
           },
+          // Pinzas de la falda: valores orientativos de Fragor. Con ancho 0, no lleva pinza
+          largoPinzaDel: {
+            n: 'Largo de pinza delantera',
+            c: 'Entre 10 y 15 cm. Con más vientre va más corta; con menos, más larga.',
+            e: () => 12,
+          },
+          anchoPinzaDel: {
+            n: 'Ancho de pinza delantera',
+            c: 'Lo más común es de 2 a 4 cm. Si el vientre es plano no hace falta: poné 0.',
+            e: () => 2,
+            cero: true,
+          },
+          largoPinzaTra: {
+            n: 'Largo de pinza trasera',
+            c: 'Entre 6 y 12 cm. Con la cola más prominente va más corta; con menos, más larga.',
+            e: () => 9,
+          },
+          anchoPinzaTra: {
+            n: 'Ancho de pinza trasera',
+            c: 'Lo más común es de 2 a 4 cm. Con 0, no lleva pinza.',
+            e: () => 3,
+            cero: true,
+          },
           tiro: {
             n: 'Altura de tiro',
             c: 'Sentada en una silla dura, por el costado, de la cintura al asiento.',
@@ -962,7 +996,13 @@
           'puno',
           'tiro',
           'largoPantalon',
+          'largoPinzaDel',
+          'anchoPinzaDel',
+          'largoPinzaTra',
+          'anchoPinzaTra',
         ];
+        // Una medida cargada tiene que ser mayor que 0, salvo las que admiten 0
+        const vale = (k, v) => v > 0 || (v === 0 && M[k].cero);
 
         // Perfiles ficticios. Los reales vienen del Sheet privado.
         const DEMO = [
@@ -1020,78 +1060,518 @@
         ];
 
         // Telas: tipo, aguja, hilo, puntada, margen (cm) y nota
-        const TELAS = [
+        // Tiendas de Camila: los links se muestran solo con sesión iniciada
+        const TIENDAS = {
+          a: 'Textil Ayacucho',
+          m: 'Meir Group',
+          l: 'La Mancha',
+          d: 'Metro de Tela',
+          e: 'Tienda Emprender',
+        };
+        // Las telas que se cosen igual van juntas. g: nombre del grupo. gr: tipo para recomendar la holgura.
+        // guia: está en la guía, pero no se ofrece para los moldes. o: nombres parecidos con los que se vende
+        const GRUPOS = [
           {
-            id: 'popelina',
-            n: 'Algodón liviano (popelina)',
+            g: 'Livianas firmes',
             t: 'plano',
+            gr: 'firme',
             ag: 'Universal 70/10 a 80/12',
             hi: 'Poliéster multiuso',
             pu: 'Recta 2,5 mm',
             mg: 1,
-            no: 'Fácil para empezar. Planchá cada costura.',
+            telas: [
+              {
+                id: 'popelina',
+                n: 'Algodón liviano (popelina)',
+                o: 'Batista, percal, cotton poplin',
+                no: 'Fácil para empezar. Planchá cada costura.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/batista/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/batista/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/batista/',
+                },
+              },
+              {
+                id: 'broderie',
+                n: 'Broderie',
+                no: 'Suele necesitar forro. Aprovechá el borde bordado para el ruedo.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/broderie/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/broderie/',
+                },
+              },
+            ],
           },
           {
-            id: 'lino',
-            n: 'Lino',
+            g: 'Firmes con cuerpo',
             t: 'plano',
+            gr: 'firme',
             ag: 'Universal 80/12 a 90/14',
-            hi: 'Poliéster o algodón',
+            hi: 'Poliéster multiuso',
             pu: 'Recta 2,5 a 3 mm',
             mg: 1.5,
-            no: 'Se deshilacha: terminá los bordes con overlock o zigzag.',
+            telas: [
+              {
+                id: 'lino',
+                n: 'Lino',
+                o: 'Símil lino, lino sastrero',
+                no: 'Se deshilacha: terminá los bordes con overlock o zigzag.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/lino-prendas/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/lino/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/simil-lino/',
+                },
+              },
+              {
+                id: 'tusor',
+                n: 'Tusor',
+                o: 'Tussor',
+                no: 'Puede encoger: lavala antes de cortar.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/tusor/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/tussor/',
+                },
+              },
+              {
+                id: 'sastrero',
+                n: 'Sastrero',
+                o: 'Príncipe de Gales',
+                no: 'Si es a cuadros, hacé coincidir el dibujo en los costados.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/principe-de-gales/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/sastrero/',
+                },
+              },
+            ],
           },
           {
-            id: 'gabardina',
-            n: 'Gabardina',
+            g: 'Gruesas',
             t: 'plano',
+            gr: 'gruesa',
             ag: 'Universal 90/14',
             hi: 'Poliéster multiuso',
             pu: 'Recta 3 mm',
             mg: 1.5,
-            no: 'Buena para faldas y pantalones con estructura.',
+            telas: [
+              {
+                id: 'gabardina',
+                n: 'Gabardina',
+                o: 'Sarga',
+                no: 'Buena para faldas y pantalones con estructura.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/gabardina-lisa/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/gabardina/',
+                },
+              },
+              {
+                id: 'corderoy',
+                n: 'Corderoy',
+                no: 'Tiene pelo: cortá todas las piezas en el mismo sentido.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/corderoy1/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/corderoy/',
+                },
+              },
+              {
+                id: 'pano',
+                n: 'Paño',
+                o: 'Paño velour',
+                no: 'Planchalo con vapor y un paño encima, sin apoyar fuerte. Si es muy grueso, usá aguja 100/16.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/pano/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/pano-escoces/',
+                },
+              },
+            ],
           },
           {
-            id: 'jean',
-            n: 'Jean / denim',
+            g: 'Jean',
             t: 'plano',
+            gr: 'gruesa',
             ag: 'Jeans 90/14 a 100/16',
             hi: 'Poliéster; hilo grueso para pespuntes',
             pu: 'Recta 3 a 3,5 mm',
             mg: 1.5,
-            no: 'Usá un martillo para aplanar costuras gruesas.',
+            telas: [
+              {
+                id: 'jean',
+                n: 'Jean / denim',
+                no: 'Usá un martillo para aplanar costuras gruesas.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/jeans/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/jean/',
+                },
+              },
+            ],
           },
           {
-            id: 'gasa',
-            n: 'Gasa / seda',
+            g: 'Planas elastizadas',
             t: 'plano',
+            gr: 'elastizada',
+            ag: 'Stretch 75/11 a 90/14',
+            hi: 'Poliéster',
+            pu: 'Recta 3 mm o zigzag angosto',
+            mg: 1.5,
+            telas: [
+              {
+                id: 'bengalina',
+                n: 'Bengalina',
+                o: 'Gabardina elastizada',
+                no: 'Cede a lo ancho. Buena para pantalones y faldas al cuerpo.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/bengalina/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/bengalina/',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Con caída',
+            t: 'plano',
+            gr: 'fluida',
+            ag: 'Universal o Microtex 70/10',
+            hi: 'Poliéster fino',
+            pu: 'Recta 2,5 mm',
+            mg: 1.5,
+            telas: [
+              {
+                id: 'bambula',
+                n: 'Bambula',
+                o: 'Gasa de algodón',
+                no: 'Se deforma con facilidad: cortala sin estirarla.',
+                ti: { a: 'https://www.textilayacucho.com.ar/telas/bambula1/' },
+              },
+              {
+                id: 'fibrana',
+                n: 'Fibrana',
+                o: 'Rayón, fibrana poplin',
+                no: 'Encoge: lavala antes de cortar. Se mueve al cortarla, usá muchos alfileres.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/fibrana/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/fibrana/',
+                  d: 'https://metrodetela.com/products/fibrana-rayon-poplin-100',
+                },
+              },
+              {
+                id: 'crepe',
+                n: 'Crepe',
+                o: 'Creppe, cey, zara',
+                no: 'Tiene buena caída. Planchala con poco calor y un paño encima.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/crepe1/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/creppe1/',
+                  d: 'https://metrodetela.com/products/cey',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Finas y transparentes',
+            t: 'plano',
+            gr: 'fluida',
             ag: 'Microtex 60/8 a 70/10',
             hi: 'Poliéster fino',
             pu: 'Recta 2 mm',
             mg: 1,
-            no: 'Usá costura francesa y alfileres finos.',
+            telas: [
+              {
+                id: 'gasa',
+                n: 'Gasa / seda',
+                o: 'Chifón, muselina, gasa cristal',
+                no: 'Usá costura francesa y alfileres finos.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/gasa-muselina/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/gasa1/',
+                },
+              },
+            ],
           },
           {
-            id: 'jersey',
-            n: 'Jersey de algodón',
+            g: 'Delicadas',
+            t: 'plano',
+            gr: 'delicada',
+            ag: 'Microtex 70/10',
+            hi: 'Poliéster fino',
+            pu: 'Recta 2,5 mm',
+            mg: 1.5,
+            telas: [
+              {
+                id: 'saten',
+                n: 'Satén',
+                o: 'Raso, cotton satén',
+                no: 'Los alfileres dejan marca: ponelos solo dentro del margen.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/saten/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/saten-elastizado/',
+                  d: 'https://metrodetela.com/collections/heavy-saten',
+                },
+              },
+              {
+                id: 'tafeta',
+                n: 'Tafeta',
+                o: 'Tafetán',
+                no: 'Descoser deja agujeritos: probá la costura antes en un retazo.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/tafeta/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/taftan/',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Punto liviano',
             t: 'punto',
             ag: 'Punta bola (jersey) 75/11 a 80/12',
             hi: 'Poliéster',
             pu: 'Zigzag angosto u overlock',
             mg: 1,
-            no: 'No estires la tela al coser.',
+            telas: [
+              {
+                id: 'jersey',
+                n: 'Jersey de algodón',
+                o: 'Jersey set',
+                no: 'No estires la tela al coser.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/jersey/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/jersey/',
+                },
+              },
+              {
+                id: 'modal',
+                n: 'Modal',
+                o: 'Modal soft',
+                no: 'Es liviana y se enrolla en los bordes: usá muchos alfileres o broches.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/modal/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/modal/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/modal/',
+                },
+              },
+              {
+                id: 'morley',
+                n: 'Morley',
+                no: 'Estira mucho a lo ancho. Sirve para puños y cuellos.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/morley/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/morley1/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/morley/',
+                  d: 'https://metrodetela.com/collections/morley-estampado',
+                },
+              },
+              {
+                id: 'interlock',
+                n: 'Interlock',
+                no: 'No se enrolla en los bordes: es de las más fáciles para empezar con punto.',
+                ti: { l: 'https://www.lamancha.com.ar/indumentaria/interlock/' },
+              },
+              {
+                id: 'pique',
+                n: 'Piqué',
+                o: 'Piqué chomba',
+                no: 'Es más firme que el jersey. Se usa para chombas.',
+                ti: { a: 'https://www.textilayacucho.com.ar/telas/pique-chomba/' },
+              },
+              {
+                id: 'waffle',
+                n: 'Waffle',
+                o: 'Wafle, mini waffle',
+                no: 'Puede encoger bastante: lavala antes de cortar.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/wafle-tejido/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/waffle/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/waffle/',
+                },
+              },
+            ],
           },
           {
-            id: 'lycra',
-            n: 'Lycra / elastizado',
+            g: 'Punto con cuerpo',
+            t: 'punto',
+            ag: 'Punta bola (jersey) 80/12 a 90/14',
+            hi: 'Poliéster',
+            pu: 'Zigzag angosto u overlock',
+            mg: 1,
+            telas: [
+              {
+                id: 'rattier',
+                n: 'Punto Rattier',
+                o: 'Punto ratier',
+                no: 'Tiene un poco de spandex: medí cuánto estira antes de elegir la reducción.',
+                ti: { d: 'https://metrodetela.com/collections/punto-rattier-print' },
+              },
+              {
+                id: 'rustico',
+                n: 'Rústico',
+                o: 'Rústico con lycra',
+                no: 'Para buzos y pantalones de entretiempo.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/rustico/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/rustico-con-lycra/',
+                },
+              },
+              {
+                id: 'plush',
+                n: 'Plush',
+                o: 'Plush bifaz',
+                no: 'Tiene pelo: cortá todas las piezas en el mismo sentido.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/plush/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/plush/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/plush-bifaz-base-blanco/',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Punto abrigado',
+            t: 'punto',
+            ag: 'Punta bola (jersey) 90/14',
+            hi: 'Poliéster',
+            pu: 'Zigzag angosto u overlock',
+            mg: 1,
+            telas: [
+              {
+                id: 'frisa',
+                n: 'Frisa',
+                o: 'Frisa de algodón, deportiva o térmica',
+                no: 'Para buzos y joggings. Suelta pelusa: limpiá la máquina al terminar.',
+                ti: { a: 'https://www.textilayacucho.com.ar/telas/frisa/' },
+              },
+              {
+                id: 'polar',
+                n: 'Polar',
+                o: 'Micropolar, polar soft',
+                no: 'No se deshilacha. No la planches directo: se derrite.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/polar1/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/polar/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/polar-soft/',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Elastizadas',
             t: 'punto',
             ag: 'Stretch 75/11',
             hi: 'Poliéster (o lycra en la overlock)',
             pu: 'Zigzag u overlock',
             mg: 0.5,
-            no: 'Margen chico: ideal para overlock.',
+            telas: [
+              {
+                id: 'lycra',
+                n: 'Lycra / elastizado',
+                o: 'Microfibra con lycra, tricot',
+                no: 'Margen chico: ideal para overlock.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/lycra/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/lycra/',
+                  l: 'https://www.lamancha.com.ar/indumentaria/microfibra-con-lycra/',
+                },
+              },
+              {
+                id: 'sedafria',
+                n: 'Seda fría',
+                no: 'Es finita y resbala: usá muchos alfileres o broches. Algunas no estiran: probalo antes de comprarla.',
+                ti: { m: 'https://meirgroup.com.ar/telas-nombres/seda-fria/' },
+              },
+            ],
+          },
+          {
+            g: 'Elastizadas transparentes',
+            t: 'punto',
+            ag: 'Stretch 65/9 a 75/11',
+            hi: 'Poliéster fino',
+            pu: 'Zigzag angosto',
+            mg: 0.5,
+            telas: [
+              {
+                id: 'microtul',
+                n: 'Microtul',
+                no: 'Es transparente: pensá si necesita forro.',
+                ti: {
+                  m: 'https://meirgroup.com.ar/telas-nombres/microtul/',
+                  d: 'https://metrodetela.com/collections/microtul',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Impermeables',
+            t: 'plano',
+            guia: true,
+            ag: 'Microtex 70/10 a 80/12',
+            hi: 'Poliéster',
+            pu: 'Recta 3 mm',
+            mg: 1,
+            telas: [
+              {
+                id: 'silver',
+                n: 'Silver (impermeable)',
+                o: 'Tela impermeable',
+                no: 'Los alfileres dejan agujeros: usá broches.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/silver/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/silver/',
+                  e: 'https://www.tiendaemprender.com.ar/tela-impermeable-silver/',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Para bolsos',
+            t: 'plano',
+            guia: true,
+            ag: 'Jeans 90/14 a 100/16',
+            hi: 'Poliéster resistente',
+            pu: 'Recta 3 a 3,5 mm',
+            mg: 1,
+            telas: [
+              {
+                id: 'cordura',
+                n: 'Cordura',
+                no: 'Para bolsos, mochilas y neceseres.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/cordura/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/cordura1/',
+                  l: 'https://www.lamancha.com.ar/decoracion/cordura/',
+                  e: 'https://www.tiendaemprender.com.ar/cordura-estampada1/',
+                },
+              },
+            ],
+          },
+          {
+            g: 'Tules',
+            t: 'red',
+            guia: true,
+            ag: 'Universal 70/10',
+            hi: 'Poliéster fino',
+            pu: 'Recta 2,5 mm o zigzag',
+            mg: 1,
+            telas: [
+              {
+                id: 'tul',
+                n: 'Tul',
+                o: 'Biyonet, tul de armar',
+                no: 'No se deshilacha. El biyonet es el más firme y sirve para dar volumen.',
+                ti: {
+                  a: 'https://www.textilayacucho.com.ar/telas/tull/',
+                  m: 'https://meirgroup.com.ar/telas-nombres/biyonet/',
+                  e: 'https://www.tiendaemprender.com.ar/red-biyone/',
+                },
+              },
+            ],
           },
         ];
+        const TELAS = GRUPOS.flatMap(({ telas, ...grupo }) => telas.map((t) => ({ ...grupo, ...t })));
+        // Holgura orientativa para tejido plano, en cm por cuarto de contorno: de d a h, y por qué
+        const HOLGURA = {
+          firme: { d: 1, h: 1.5, p: 'no estira, así que necesita un poco de aire para sentarte cómoda' },
+          gruesa: { d: 1.5, h: 2, p: 'es gruesa y ocupa parte del espacio' },
+          elastizada: { d: 0, h: 0.5, p: 'cede un poco, así que puede ir más al cuerpo' },
+          fluida: { d: 2, h: 3, p: 'tiene caída y queda mejor suelta' },
+          delicada: { d: 1.5, h: 2, p: 'si queda tirante, se marcan y se abren las costuras' },
+        };
 
         // Reducción orientativa según la elasticidad de la tela de punto: hasta qué elasticidad (%) y cuánto restar (%)
         const REDUCCION = [
@@ -1105,10 +1585,18 @@
         const PRENDAS = {
           falda: {
             n: 'Falda',
-            med: ['cintura', 'cadera', 'alturaCadera'],
+            med: [
+              'cintura',
+              'cadera',
+              'alturaCadera',
+              'largoPinzaDel',
+              'anchoPinzaDel',
+              'largoPinzaTra',
+              'anchoPinzaTra',
+            ],
             op: {
-              forma: ['Recta', 'Evasé'],
-              largo: ['Mini', 'Rodilla', 'Midi'],
+              forma: ['Recta', 'Tubo', 'Evasé'],
+              largo: ['Mini', 'Rodilla', 'Midi', 'Larga'],
               tajo: ['Sin tajo', 'Adelante al centro', 'Atrás al centro', 'Al costado'],
             },
           },
@@ -1157,6 +1645,8 @@
           estira: null,
           reduccion: null,
           largoTajo: null,
+          largoFalda: null,
+          holgura: 1,
           m: {},
           est: new Set(),
         };
@@ -1201,24 +1691,38 @@
           for (const k in op) if (!op[k].includes(S.op[k])) S.op[k] = op[k][k === 'largo' ? 1 : 0];
           for (const k in S.op) if (!op[k]) delete S.op[k];
           $('#opciones').innerHTML = opcionesHTML(S.prenda, 'o-', S.op);
-          $('#tela').innerHTML = telas()
-            .map((t) => `<option value="${t.id}"${t.id === S.tela ? ' selected' : ''}>${esc(t.n)}</option>`)
-            .join('');
+          $('#tela').innerHTML = GRUPOS.map(({ g, t: tipo }) => {
+            const op = telas()
+              .filter((t) => t.g === g)
+              .map((t) => `<option value="${t.id}"${t.id === S.tela ? ' selected' : ''}>${esc(t.n)}</option>`);
+            return op.length
+              ? `<optgroup label="${g.startsWith('Punto') ? esc(g) : `${tipo === 'punto' ? 'De punto' : 'Plano'}: ${esc(g.toLowerCase())}`}">${op.join('')}</optgroup>`
+              : '';
+          }).join('');
           const t = tela();
           $('#telaNota').textContent =
+            (t.o ? `Nombres parecidos en las tiendas: ${t.o}. ` : '') +
             `Tejido ${t.t === 'punto' ? 'de punto' : 'plano'} · margen de costura ${fmt(t.mg)} cm`;
           pintarPunto();
+          pintarLargo();
+          pintarHolgura();
           pintarTajo();
-          $('#medidas').innerHTML = ['altura', ...PRENDAS[S.prenda].med]
+          $('#medidas').innerHTML = ['altura', ...medidasUsadas()]
             .map(
               (k) =>
-                `<span>${M[k].n}${S.est.has(k) ? '<span class="tag">Estimada</span>' : ''}</span><span class="${S.est.has(k) ? 'e' : ''}"><input type="number" step="0.5" min="1" id="m-${k}" data-m="${k}" value="${S.m[k]}" aria-label="${M[k].n} en cm"></span>`,
+                `<span>${M[k].n}${S.est.has(k) ? '<span class="tag">Estimada</span>' : ''}</span><span class="${S.est.has(k) ? 'e' : ''}"><input type="number" step="0.5" min="${M[k].cero ? 0 : 1}" id="m-${k}" data-m="${k}" value="${S.m[k]}" aria-label="${M[k].n} en cm"></span>`,
             )
             .join('');
         }
+        // Las pinzas no se piden en tela de punto, porque ahí no van
+        const medidasUsadas = () => [
+          ...PRENDAS[S.prenda].med.filter((k) => !(esPunto() && k.includes('Pinza'))),
+          // La falda larga llega al piso: usa la misma medida que el pantalón
+          ...(S.prenda === 'falda' && S.op.largo === 'Larga' && S.largoFalda == null ? ['largoPantalon'] : []),
+        ];
         const tela = () => TELAS.find((t) => t.id === S.tela);
         // La remera se traza para tejido de punto: solo ofrece esas telas y, al salir, vuelve la que estaba
-        const telas = () => (S.prenda === 'remera' ? TELAS.filter((t) => t.t === 'punto') : TELAS);
+        const telas = () => TELAS.filter((t) => !t.guia && (S.prenda !== 'remera' || t.t === 'punto'));
         function ajustarTela() {
           if (S.prenda === 'remera' && tela().t !== 'punto') {
             S.telaAntes = S.tela;
@@ -1261,9 +1765,35 @@
         // Tajo de la falda: la posición se elige y el largo se escribe a mano
         const llevaTajo = () => S.prenda === 'falda' && S.op.tajo !== 'Sin tajo';
         // Empieza al menos 5 cm por debajo de la cadera, para no abrir la zona más ajustada
-        const maxTajo = () => Math.floor(LARGO_FALDA[S.op.largo] - S.m.alturaCadera - 5);
+        const maxTajo = () => Math.floor(largoFalda() - S.m.alturaCadera - 5);
         const aLargoTajo = (v) => (parseFloat(v) >= 1 ? parseFloat(v) : null);
         const tajoListo = () => llevaTajo() && S.largoTajo != null && S.largoTajo <= maxTajo();
+        // Largo de la falda: sale de la opción elegida y se puede cambiar a mano. Tiene que pasar la cadera
+        const largoBase = () => (S.op.largo === 'Larga' ? S.m.largoPantalon : LARGO_FALDA[S.op.largo]);
+        const minLargo = () => Math.ceil(S.m.alturaCadera + 5);
+        const largoFalda = () => (S.largoFalda >= minLargo() ? S.largoFalda : largoBase());
+        function pintarLargo(escribiendo) {
+          $('#bloqueLargo').hidden = S.prenda !== 'falda';
+          if (S.prenda !== 'falda') return;
+          if (!escribiendo) $('#largoFalda').value = S.largoFalda ?? largoBase();
+          const corto = S.largoFalda != null && S.largoFalda < minLargo();
+          $('#largoNota').classList.toggle('falta', corto);
+          $('#largoNota').textContent = corto
+            ? `Tiene que medir al menos ${minLargo()} cm para pasar la cadera. Por ahora, el molde usa ${fmt(largoBase())} cm.`
+            : 'Desde la cintura, sin contar la pretina. Podés cambiarlo.';
+        }
+        // Holgura en tejido plano: se suma a cada cuarto de cadera (y de busto, en el vestido). La cintura va justa
+        function pintarHolgura(escribiendo) {
+          $('#bloqueHolgura').hidden = esPunto();
+          if (esPunto()) return;
+          if (!escribiendo) $('#holgura').value = S.holgura;
+          const g = HOLGURA[tela().gr],
+            donde = S.prenda === 'vestido' ? 'de busto y de cadera' : 'de cadera';
+          $('#holguraNota').textContent =
+            `Se suma a cada cuarto ${donde}: ${fmt(S.holgura * 4)} cm en todo el contorno. La cintura va justa.`;
+          $('#holguraReco').textContent =
+            `Recomendación para ${tela().n}: de ${fmt(g.d)} a ${fmt(g.h)} cm por cuarto, porque ${g.p}. Es orientativa: el molde usa lo que escribas.`;
+        }
         function pintarTajo(escribiendo) {
           $('#tajo').hidden = !llevaTajo();
           if (!llevaTajo()) return;
@@ -1339,8 +1869,8 @@
 
         // ---------- Trazados simplificados (cm) ----------
         function holgura() {
-          const p = tela().t === 'punto';
-          return { b: p ? 0 : 8, w: p ? 0 : 2, h: p ? 0 : 4, m: p ? 2 : 6 };
+          const h = esPunto() ? 0 : S.holgura * 4;
+          return { b: h, h, m: esPunto() ? 2 : 6 };
         }
         // En tela de punto, los anchos de busto, cintura y cadera se achican con el % elegido
         const esPunto = () => tela().t === 'punto';
@@ -1366,52 +1896,109 @@
           ];
         }
 
-        function faldaPiezas(m, op, nombre) {
+        // Falda: método de Fragor para tejido plano (cm)
+        const FORMA_FALDA = {
+          // d: cuánto sale o entra el ruedo en el costado; sube: cuánto se levanta ahí
+          Recta: { d: 0, sube: 0 },
+          Tubo: { d: -3, sube: 0 },
+          Evasé: { d: 3, sube: 0.5 },
+        };
+        // Ancho de pinza que entra: la cintura con la pinza no puede ser más ancha que la cadera
+        function anchoPinza(m, lado) {
+          if (esPunto()) return 0;
           const h = holgura(),
-            ev = op.forma === 'Evasé';
-          const out = [];
-          for (const [lado, dl] of [
-            ['delantera', 9],
-            ['trasera', 13],
-          ]) {
-            // En tela de punto no lleva pinza, así que tampoco se suma su ancho
-            const wq = ((m.cintura + h.w) / 4) * red() + (esPunto() ? 0 : 2),
+            pedido = lado === 'delantera' ? m.anchoPinzaDel : m.anchoPinzaTra;
+          return Math.max(0, Math.min(pedido, (m.cadera + h.h - m.cintura) / 4));
+        }
+        function faldaPiezas(m, op) {
+          const h = holgura(),
+            { d, sube } = FORMA_FALDA[op.forma],
+            L = largoFalda(),
+            hd = m.alturaCadera;
+          return ['delantera', 'trasera'].map((lado) => {
+            const del = lado === 'delantera',
+              ap = anchoPinza(m, lado),
+              baja = del ? 3 : 1,
+              wq = (m.cintura / 4) * red() + ap,
               hq = ((m.cadera + h.h) / 4) * red(),
-              hd = m.alturaCadera,
-              L = LARGO_FALDA[op.largo] || 58,
-              fl = ev ? L * 0.12 : -0.5;
-            const P = [[0, 0], [wq, -1.2], ...q([wq, -1.2], [hq, hd * 0.3], [hq, hd], 8), [hq + fl, L], [0, L]];
-            const dx = wq * 0.5,
-              alCentro = op.tajo === (lado === 'delantera' ? 'Adelante al centro' : 'Atrás al centro');
+              cintura = [[0, baja], ...q([0, baja], [wq * 0.55, baja], [wq, 0], 12)],
+              ruedo = [hq + d, L - sube],
+              centro = [0, L],
+              P = [...cintura, ...q([wq, 0], [hq, hd * 0.4], [hq, hd], 8), ruedo, ...(sube ? [[hq, L]] : []), centro];
+            // Pinza: a la mitad de la cintura y a escuadra de la diagonal que une sus extremos
+            let dart = null;
+            if (ap) {
+              const l = Math.hypot(wq, baja),
+                u = [wq / l, -baja / l],
+                // Punto de la curva de cintura a t cm del centro, medido sobre la diagonal
+                enCurva = (t) => {
+                  const pr = cintura.map((p) => p[0] * u[0] + (p[1] - baja) * u[1]),
+                    i = Math.max(
+                      1,
+                      pr.findIndex((x) => x >= t),
+                    ),
+                    f = (t - pr[i - 1]) / (pr[i] - pr[i - 1]);
+                  return [0, 1].map((j) => cintura[i - 1][j] + f * (cintura[i][j] - cintura[i - 1][j]));
+                },
+                [x, y] = enCurva(l / 2),
+                largo = del ? m.largoPinzaDel : m.largoPinzaTra;
+              dart = [enCurva(l / 2 - ap / 2), [x - u[1] * largo, y + u[0] * largo], enCurva(l / 2 + ap / 2)];
+            }
+            const alCentro = op.tajo === (del ? 'Adelante al centro' : 'Atrás al centro');
             let tajo = null;
-            if (!nombre && tajoListo()) {
-              const b = P.at(alCentro ? -1 : -2);
-              if (alCentro) tajo = { a: [0, L - S.largoTajo], b, n: [-1, 0] };
+            if (tajoListo()) {
+              if (alCentro) tajo = { a: [0, L - S.largoTajo], b: centro, n: [-1, 0] };
               else if (op.tajo === 'Al costado') {
-                const l = Math.hypot(fl, L - hd),
-                  u = [fl / l, (L - hd) / l];
-                tajo = { a: [b[0] - u[0] * S.largoTajo, b[1] - u[1] * S.largoTajo], b, n: [u[1], -u[0]] };
+                const v = [ruedo[0] - hq, ruedo[1] - hd],
+                  l = Math.hypot(...v),
+                  u = [v[0] / l, v[1] / l];
+                tajo = {
+                  a: [ruedo[0] - u[0] * S.largoTajo, ruedo[1] - u[1] * S.largoTajo],
+                  b: ruedo,
+                  n: [u[1], -u[0]],
+                };
               }
             }
             const partida = tajo && alCentro;
-            out.push({
-              n: `${nombre || 'Falda'} ${lado}`,
+            return {
+              n: `Falda ${lado}`,
               c: partida ? '2 en espejo' : '1 al doblez',
               P,
               f: !partida,
               tajo,
-              dart: esPunto()
-                ? null
-                : [
-                    [dx - 1, 0],
-                    [dx, dl],
-                    [dx + 1, 0],
-                  ],
-              g: [wq * (partida ? 0.3 : 0.12), L * 0.25, L * 0.75],
+              dart,
+              g: [wq * (partida ? 0.3 : 0.12), L * 0.28, L * 0.75],
               nt: [[hq, hd]],
-            });
-          }
-          return out;
+            };
+          });
+        }
+        // Falda del vestido: trazado simplificado, hasta pasar el vestido al método de Fragor
+        function faldaVestido(m, op) {
+          const h = holgura(),
+            // En tela de punto no lleva pinza, así que tampoco se suma su ancho
+            wq = (m.cintura / 4) * red() + (esPunto() ? 0 : 2),
+            hq = ((m.cadera + h.h) / 4) * red(),
+            hd = m.alturaCadera,
+            L = LARGO_FALDA[op.largo],
+            dx = wq * 0.5;
+          return [
+            ['delantera', 9],
+            ['trasera', 13],
+          ].map(([lado, dl]) => ({
+            n: `Falda ${lado}`,
+            c: '1 al doblez',
+            P: [[0, 0], [wq, -1.2], ...q([wq, -1.2], [hq, hd * 0.3], [hq, hd], 8), [hq + L * 0.12, L], [0, L]],
+            f: true,
+            dart: esPunto()
+              ? null
+              : [
+                  [dx - 1, 0],
+                  [dx, dl],
+                  [dx + 1, 0],
+                ],
+            g: [wq * 0.12, L * 0.25, L * 0.75],
+            nt: [[hq, hd]],
+          }));
         }
         function pretina(m, extra) {
           const L = (m.cintura + extra) / 2;
@@ -1571,6 +2158,7 @@
             p = S.prenda;
           // Sin el % de reducción, en tela de punto no se dibuja (la remera muestra igual la manga)
           if (esPunto() && S.reduccion == null && p !== 'remera') return [];
+          // La pretina lleva 3 cm de más para el cruce
           if (p === 'falda') return [...faldaPiezas(m, op), pretina(m, 3)];
           if (p === 'remera') return remeraPiezas(m, op);
           if (p === 'vestido') {
@@ -1597,7 +2185,7 @@
               });
             }
             if (op.manga === 'Corta') r.push(mangaCorta(m, ad));
-            r.push(...faldaPiezas(m, { forma: 'Evasé', largo: op.largo }, 'Falda'));
+            r.push(...faldaVestido(m, op));
             return r;
           }
           // pantalón
@@ -1609,7 +2197,7 @@
           ]) {
             const e = m.cadera * ef,
               hq = ((m.cadera + h.h) / 4) * red() + ex,
-              wq = ((m.cintura + h.w) / 4) * red() + ex * 1.5,
+              wq = (m.cintura / 4) * red() + ex * 1.5,
               T = m.tiro,
               hd = m.alturaCadera;
             const L = m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
@@ -1628,7 +2216,7 @@
             ];
             r.push({ n: `Pantalón ${lado}`, c: '2', P, f: false, g: [cx, T + 4, L - 6], nt: [[e + hq, hd]] });
           }
-          r.push(pretina(m, 4));
+          r.push(pretina(m, 3));
           return r;
         }
 
@@ -1805,15 +2393,21 @@
               yc = Math.min(...ys) + pz.h * 0.45;
             // Rango libre para el centro del texto a la altura y, entre los límites a y b
             const libre = (y, a = -Infinity, b = Infinity) => {
+              // El largo del tajo al centro ocupa el borde izquierdo
+              if (pz.tajo && !pz.f && y + fs * 1.4 > pz.tajo.a[1]) a = Math.max(a, 1.4 + fs);
               const [l1, r1] = bordes(pz.P, y - fs * 0.9),
                 [l2, r2] = bordes(pz.P, y + fs * 1.4);
               return [Math.max(l1, l2, a) + fs * 0.6 + m, Math.min(r1, r2, b) - fs * 0.6 - m];
+            };
+            const pisaPinza = (y) => {
+              const d = pz.dart?.map((p) => p[1]);
+              return d && y - fs < Math.max(...d) && y + fs * 1.4 > Math.min(...d);
             };
             const opciones = [
               [yc, libre(yc, X + aire)],
               [g1 - fs * 2.4, libre(g1 - fs * 2.4)],
               [g2 + fs * 2, libre(g2 + fs * 2)],
-            ].filter(([, r]) => r.every(Number.isFinite));
+            ].filter(([y, r]) => r.every(Number.isFinite) && !pisaPinza(y));
             // Piezas muy bajas (vista de escote): a la derecha de la flecha, a media altura
             opciones.push([yc, [X + aire + m, Math.max(...pz.P.map((p) => p[0])) - fs * 0.6 - m]]);
             const ok = opciones.find(([, [d, h]]) => d <= h);
@@ -1897,6 +2491,33 @@
               : [p],
           );
         }
+        // La falda puede no llevar pinzas adelante, atrás o en ninguna
+        function pinzasFalda(pasos) {
+          const con = ['delantera', 'trasera'].filter((l) => anchoPinza(S.m, l) > 0);
+          return con.length
+            ? pasos.map((p) =>
+                p.replace('las pinzas de delantera y trasera', con.length > 1 ? '$&' : `las pinzas de la ${con[0]}`),
+              )
+            : sinPinzas(pasos);
+        }
+        function consejosFalda() {
+          const c = [];
+          if (S.op.forma === 'Tubo' && !tajoListo())
+            c.push(
+              'La falda tubo se angosta en el ruedo: sumale un tajo para poder caminar. Fragor lo hace atrás, de 12 cm.',
+            );
+          for (const [l, k] of [
+            ['delantera', 'anchoPinzaDel'],
+            ['trasera', 'anchoPinzaTra'],
+          ]) {
+            const a = anchoPinza(S.m, l);
+            if (!esPunto() && a < S.m[k])
+              c.push(
+                `La pinza ${l} ${a ? `quedó de ${fmt(a)} cm en vez de ${fmt(S.m[k])}` : 'no se dibuja'}: con más ancho, la cintura sería más grande que la cadera.`,
+              );
+          }
+          return c;
+        }
         function instrucciones() {
           const t = tela();
           $('#antes').innerHTML = [
@@ -1931,7 +2552,8 @@
           ]
             .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`)
             .join('');
-          const pasos = esPunto() ? sinPinzas(PASOS[S.prenda]) : PASOS[S.prenda];
+          let pasos = esPunto() ? sinPinzas(PASOS[S.prenda]) : PASOS[S.prenda];
+          if (S.prenda === 'falda') pasos = pinzasFalda(pasos);
           $('#orden').innerHTML = (tajoListo() ? conTajo(pasos) : pasos).map((s) => `<li>${esc(s)}</li>`).join('');
           const c = [t.no];
           if (t.t === 'punto' && S.prenda !== 'remera')
@@ -1940,9 +2562,11 @@
             c.push(
               `El escote terminado mide ${fmt(largoEscote(S.op))} cm de contorno. Antes de cortar, fijate que la tela estire lo suficiente para que pase la cabeza. Si no pasa, agrandá el escote.`,
             );
-          if (S.est.size)
+          if (S.prenda === 'falda') c.push(...consejosFalda());
+          const est = medidasUsadas().filter((k) => S.est.has(k)).length;
+          if (est)
             c.push(
-              `Hay ${S.est.size} medida${S.est.size > 1 ? 's' : ''} estimada${S.est.size > 1 ? 's' : ''}: hacé una prueba en tela barata antes de cortar la definitiva.`,
+              `Hay ${est} medida${est > 1 ? 's' : ''} estimada${est > 1 ? 's' : ''}: hacé una prueba en tela barata antes de cortar la definitiva.`,
             );
           c.push('Lavá y planchá la tela antes de cortar, por si encoge.');
           $('#consejos').innerHTML = c.map((s) => `<li>${esc(s)}</li>`).join('');
@@ -1950,6 +2574,7 @@
 
         // Rehace el molde sin tocar el formulario, para no perder el campo en el que se está escribiendo
         function actualizar() {
+          pintarLargo(true);
           pintarTajo(true);
           dibujar();
           instrucciones();
@@ -1965,7 +2590,20 @@
         const msg = (t) => {
           $('#authMsg').textContent = t;
         };
+        function pintarTelas() {
+          const tipo = { punto: 'Punto', plano: 'Plano', red: 'Red' };
+          $('#tablaTelas').innerHTML = GRUPOS.map((g) => {
+            const notas = g.telas.map((t) => {
+              const tiendas = Object.entries(t.ti)
+                .map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${TIENDAS[k]}</a>`)
+                .join(', ');
+              return `<li><strong>${esc(t.n)}${t.o ? ` (${esc(t.o.toLowerCase())})` : ''}:</strong> ${esc(t.no)}${S.auth ? ` Dónde: ${tiendas}.` : ''}</li>`;
+            });
+            return `<tr><td><strong>${esc(g.g)}</strong></td><td>${tipo[g.t]}</td><td>${esc(g.ag)}</td><td>${esc(g.hi)}</td><td>${esc(g.pu)}</td><td>${fmt(g.mg)} cm</td><td><ul class="tips">${notas.join('')}</ul></td></tr>`;
+          }).join('');
+        }
         function pintarAuth() {
+          pintarTelas();
           $('#modo').textContent = S.auth ? `Sesión iniciada · ${S.nombre}` : 'Modo demo';
           $('#modo').classList.toggle('on', S.auth);
           const b = $('#login');
@@ -2049,7 +2687,7 @@
               cl.forEach((k, j) => {
                 if (M[k]) {
                   const v = parseFloat(String(f[j] ?? '').replace(',', '.'));
-                  if (v > 0) m[k] = v;
+                  if (vale(k, v)) m[k] = v;
                 }
               });
               return { id: 's' + i, n: String(f[iP]).trim(), m };
@@ -2145,14 +2783,29 @@
           pintarTajo();
           actualizar();
         });
+        $('#largoFalda').addEventListener('input', (e) => {
+          S.largoFalda = parseFloat(e.target.value) || null;
+          pintarLargo(true);
+          pintarTajo(true);
+          dibujar();
+        });
+        $('#largoFalda').addEventListener('change', render);
+        $('#holgura').addEventListener('input', (e) => {
+          const v = parseFloat(e.target.value);
+          S.holgura = v >= 0 && v <= 10 ? v : 1;
+          pintarHolgura(true);
+          dibujar();
+        });
+        $('#holgura').addEventListener('change', render);
         $('#opciones').addEventListener('change', (e) => {
+          if (e.target.dataset.op === 'largo') S.largoFalda = null;
           S.op[e.target.dataset.op] = e.target.value;
           render();
         });
         $('#medidas').addEventListener('change', (e) => {
           const k = e.target.dataset.m,
             v = parseFloat(e.target.value);
-          if (k && v > 0) {
+          if (k && vale(k, v)) {
             S.m[k] = v;
             S.est.delete(k);
             const celda = e.target.parentElement;
@@ -2404,6 +3057,7 @@
           S.op = {};
           document.querySelectorAll('#dOpciones select').forEach((s) => (S.op[s.dataset.op] = s.value));
           S.largoTajo = aLargoTajo($('#dLargoTajo').value);
+          S.largoFalda = null;
           S.persona = $('#dPersona').value;
           cargar();
           render();
@@ -2416,11 +3070,6 @@
         $('#guiaMedidas').innerHTML = ORDEN_EST.map(
           (k) => `<div class="card"><h3>${M[k].n}</h3><p>${M[k].c}</p></div>`,
         ).join('');
-        $('#tablaTelas').innerHTML = TELAS.map(
-          (t) =>
-            `<tr><td><strong>${esc(t.n)}</strong></td><td>${t.t === 'punto' ? 'Punto' : 'Plano'}</td><td>${esc(t.ag)}</td><td>${esc(t.hi)}</td><td>${esc(t.pu)}</td><td>${fmt(t.mg)} cm</td><td>${esc(t.no)}</td></tr>`,
-        ).join('');
-
         $('#tablaReduccion').innerHTML = REDUCCION.map(
           (f) => `<tr><td>${f.d} a ${f.h}%</td><td>${f.r}%</td></tr>`,
         ).join('');
@@ -2437,6 +3086,8 @@
               estira: S.estira,
               reduccion: S.reduccion,
               largoTajo: S.largoTajo,
+              largoFalda: S.largoFalda,
+              holgura: S.holgura,
             }));
         }
         function iniciar(d = {}) {
@@ -2448,6 +3099,8 @@
           if (d.estira >= 10) S.estira = d.estira;
           if (d.reduccion >= 0 && d.reduccion !== null) S.reduccion = d.reduccion;
           if (d.largoTajo >= 1) S.largoTajo = d.largoTajo;
+          if (d.largoFalda > 0) S.largoFalda = d.largoFalda;
+          if (d.holgura >= 0 && d.holgura <= 10) S.holgura = d.holgura;
           cargar();
           pintarAuth();
           render();
