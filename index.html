@@ -5099,6 +5099,8 @@
           b.addEventListener('click', () => {
             S.vista = b.dataset.vista;
             mostrarVista();
+            // Los nombres de las piezas se ubican midiendo el molde, y eso solo se puede con el molde a la vista
+            if (S.vista === 'molde') dibujar();
             guardar();
           }),
         );
