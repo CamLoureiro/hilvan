@@ -435,7 +435,7 @@
               <input type="number" id="valorManga" min="0.5" inputmode="decimal" />
               <p class="note" id="mangaNota"></p>
             </div>
-            <div id="bloqueLargo" hidden>
+            <div id="bloqueLargo">
               <label for="largoPrenda" id="largoTitulo"></label>
               <input type="number" id="largoPrenda" min="1" step="0.5" inputmode="decimal" />
               <p class="note" id="largoNota"></p>
@@ -1158,6 +1158,12 @@
             c: 'Sentada en una silla dura, por el costado, de la cintura al asiento.',
             e: (m) => m.altura * 0.16,
           },
+          entrepierna: {
+            n: 'Entrepierna delantera',
+            c: 'No se mide: es el contorno de cadera dividido 20. En el trasero se usa el doble.',
+            // La tabla de Fragor da entre 4 y 6,5 cm, según el talle
+            e: (m) => m.cadera / 20,
+          },
           largoPantalon: {
             n: 'Largo de pantalón',
             c: 'Por el costado, de la cintura al piso, descalza.',
@@ -1182,6 +1188,7 @@
           'largoManga',
           'puno',
           'tiro',
+          'entrepierna',
           'largoPantalon',
           'largoPinzaDel',
           'anchoPinzaDel',
@@ -1878,8 +1885,26 @@
           },
           pantalon: {
             n: 'Pantalón',
-            med: ['cintura', 'cadera', 'alturaCadera', 'tiro', 'largoPantalon'],
-            op: { pierna: ['Recta', 'Ancha', 'Chupín'], largo: ['Completo', 'Tobillero'] },
+            med: [
+              'cintura',
+              'cadera',
+              'alturaCadera',
+              'tiro',
+              'entrepierna',
+              'largoPinzaDel',
+              'anchoPinzaDel',
+              'largoPinzaTra',
+              'anchoPinzaTra',
+              'largoPantalon',
+            ],
+            op: {
+              pierna: ['Recta', 'Palazzo', 'Chupín', 'Flare', 'Mom', 'Baggy'],
+              tiro: ['Alto', 'Medio', 'Bajo'],
+              largo: ['Completo', 'Tobillero', 'Pescador', 'Bermuda', 'Short'],
+              cintura: ['Pretina con cierre', 'Con elástico'],
+              bolsillos: ['Sin bolsillos', 'De costado', 'Parche', 'Cargo'],
+              tajo: ['Sin tajo', 'Al costado', 'En la entrepierna'],
+            },
           },
         };
 
@@ -2017,7 +2042,7 @@
             if (op[k] && !op[k].includes(S.op[k]))
               S.op[k] = op[k].includes(PUESTAS[k])
                 ? PUESTAS[k]
-                : op[k][k === 'tirante' ? op[k].length - 1 : k === 'largo' ? 1 : 0];
+                : op[k][k === 'tirante' ? op[k].length - 1 : k === 'largo' && !esPantalon() ? 1 : 0];
           for (const k in S.op) if (!op[k]) delete S.op[k];
           $('#opciones').innerHTML = opcionesHTML(S.prenda, 'o-', S.op);
           $('#tela').innerHTML = GRUPOS.map(({ g, t: tipo }) => {
@@ -2107,7 +2132,7 @@
         const esVestido = () => S.prenda === 'vestido';
         const llevaFalda = () => S.prenda === 'falda' || esVestido();
         const esPlato = () => llevaFalda() && S.op.forma === 'Plato';
-        const conElastico = () => S.prenda === 'falda' && S.op.cintura === 'Con elástico';
+        const conElastico = () => (S.prenda === 'falda' || esPantalon()) && S.op.cintura === 'Con elástico';
         const esFalda = (tabla) => llevaFalda() && S.op.forma in tabla;
         const esSector = () => esFalda(SECTOR);
         const esFruncida = () => llevaFalda() && S.op.forma === 'Fruncida';
@@ -2117,6 +2142,7 @@
         // Con cierre, estas faldas salen de la cintura: no se les suma holgura en la cadera
         const saleDeCintura = () => !conElastico() && (esPlato() || esSector() || esFruncida());
         const esRemera = () => S.prenda === 'remera';
+        const esPantalon = () => S.prenda === 'pantalon';
         // Con la espalda abierta, el centro queda 4 cm por encima de la cintura
         const SOBRE_CINTURA = 4;
         const hastaCintura = (op = S.op) => op.escote === 'Halter' && op.espalda === A_LA_CINTURA;
@@ -2134,16 +2160,36 @@
         const sinMangas = () => S.op.manga === 'Sin mangas';
         // En tela plana, el vestido y la remera se abren con un cierre en el centro de la espalda
         const cierreEspalda = () => (esVestido() || esRemera()) && !esPunto();
-        const llevaTajo = () => (llevaFalda() || esRemera()) && S.op.tajo !== 'Sin tajo';
+        const llevaTajo = () => S.op.tajo !== 'Sin tajo';
         // En la falda empieza al menos 5 cm por debajo de la cadera, para no abrir la zona más ajustada.
         // En la remera, 10 cm por debajo de la axila
-        const maxTajo = () => Math.floor(largoPrenda() - (esRemera() ? S.m.alturaAxila + 10 : S.m.alturaCadera + 5));
+        // En el pantalón, por debajo de la rodilla; si no la tapa, hasta 10 cm
+        function maxTajo() {
+          const L = largoPrenda();
+          if (!esPantalon()) return Math.floor(L - (esRemera() ? S.m.alturaAxila + 10 : S.m.alturaCadera + 5));
+          const rodilla = alturaRodilla(S.m);
+          return Math.floor(
+            L > rodilla + 6
+              ? L - rodilla - 2
+              : Math.min(10, L - alturaTiro(S.m) - (S.op.tajo === 'En la entrepierna' ? 8 : 4)),
+          );
+        }
         const aLargoTajo = (v) => (parseFloat(v) >= 1 ? parseFloat(v) : null);
         const tajoListo = () => llevaTajo() && S.largoTajo != null && S.largoTajo <= maxTajo();
         // Largo de la falda y la remera: sale de la opción elegida y se puede cambiar a mano.
         // La falda tiene que pasar la cadera, y la remera, la axila
         const largoBase = () => {
           const { m, op } = S;
+          if (esPantalon()) {
+            const rodilla = alturaRodilla(m);
+            return {
+              Completo: m.largoPantalon,
+              Tobillero: m.largoPantalon - 7,
+              Pescador: Math.round((rodilla + m.largoPantalon) / 2),
+              Bermuda: Math.round(rodilla - 4),
+              Short: Math.round(alturaTiro(m) + 10),
+            }[op.largo];
+          }
           if (!esRemera()) return op.largo === 'Larga' ? m.largoPantalon : LARGO_FALDA[op.largo];
           const cadera = m.talleDel + m.alturaCadera;
           return { 'Crop top': m.talleDel, Corta: m.talleDel + 10, 'A la cadera': cadera, Remerón: cadera + 9 }[
@@ -2151,7 +2197,15 @@
           ];
         };
         const minLargo = () =>
-          Math.ceil(esRemera() ? (esPunto() ? S.m.alturaAxila + 12 : S.m.talleDel) : S.m.alturaCadera + 5);
+          Math.ceil(
+            esPantalon()
+              ? alturaTiro(S.m) + 8
+              : esRemera()
+                ? esPunto()
+                  ? S.m.alturaAxila + 12
+                  : S.m.talleDel
+                : S.m.alturaCadera + 5,
+          );
         const largoPrenda = () => (S.largoPrenda >= minLargo() ? S.largoPrenda : largoBase());
         // ---------- Mangas y tirantes ----------
         // Tirante que lleva la prenda (ancho terminado y si es finito), o null si no corresponde
@@ -2195,15 +2249,14 @@
               : 'Desde la punta del hombro. Podés cambiarlo.';
         }
         function pintarLargo(escribiendo) {
-          $('#bloqueLargo').hidden = !llevaFalda() && !esRemera();
-          if ($('#bloqueLargo').hidden) return;
-          $('#largoTitulo').textContent = `Largo de la ${esRemera() ? 'remera' : 'falda'} (cm)`;
+          $('#largoTitulo').textContent =
+            `Largo ${esPantalon() ? 'del pantalón' : esRemera() ? 'de la remera' : 'de la falda'} (cm)`;
           if (!escribiendo) $('#largoPrenda').value = S.largoPrenda ?? largoBase();
           const corto = S.largoPrenda != null && S.largoPrenda < minLargo();
           $('#largoNota').classList.toggle('falta', corto);
           $('#largoNota').textContent = corto
-            ? `Tiene que medir al menos ${minLargo()} cm para ${esRemera() ? (esPunto() ? 'pasar la axila' : 'llegar a la cintura') : 'pasar la cadera'}. Por ahora, el molde usa ${fmt(largoBase())} cm.`
-            : `${esRemera() ? 'Desde el hombro, junto al cuello' : `Desde la cintura${esVestido() ? '' : ', sin contar la pretina'}`}. Podés cambiarlo.`;
+            ? `Tiene que medir al menos ${minLargo()} cm para ${esRemera() ? (esPunto() ? 'pasar la axila' : 'llegar a la cintura') : esPantalon() ? 'pasar el tiro' : 'pasar la cadera'}. Por ahora, el molde usa ${fmt(largoBase())} cm.`
+            : `${esRemera() ? 'Desde el hombro, junto al cuello' : `Desde la cintura${esVestido() ? '' : ', sin contar la pretina'}`}. ${esPantalon() && bajaTiro() ? `Con este tiro, el molde empieza ${bajaTiro()} cm más abajo. ` : ''}Podés cambiarlo.`;
         }
         // Holgura en tejido plano: se suma a cada cuarto de cadera (y de busto, en el vestido). La cintura va justa
         function pintarHolgura(escribiendo) {
@@ -2227,7 +2280,7 @@
         }
         // Bolsillo de costado: 25 cm de largo (o lo que entre, en faldas cortas) y 14 de ancho, salvo que se escriba otra medida.
         // Cuelga desde 4 cm debajo de la cintura y tiene que terminar antes del ruedo
-        const llevaBolsillo = () => S.prenda === 'falda' && S.op.bolsillos === 'De costado';
+        const llevaBolsillo = () => (S.prenda === 'falda' || esPantalon()) && S.op.bolsillos === 'De costado';
         function bolsilloCostado() {
           const maxLargo = Math.min(35, Math.floor(largoPrenda() - 6)),
             largoBien = S.largoBolsillo == null || (S.largoBolsillo >= 12 && S.largoBolsillo <= maxLargo),
@@ -2639,11 +2692,18 @@
         }
 
         // Bolsillos (adaptación propia, no están en Fragor). La abertura del de costado empieza a 5 cm de la cintura
-        const aberturaBolsillo = () => [5, 5 + bolsilloCostado().abertura];
+        // o, si el pantalón tiene el tiro más bajo, a 2 cm del borde
+        function aberturaBolsillo() {
+          const y = esPantalon() ? Math.max(5, bajaTiro() + 2) : 5;
+          return [y, y + bolsilloCostado().abertura];
+        }
         const BOLSILLO = { Parche: { w: 15, h: 17 }, Cargo: { w: 16, h: 19 } };
+        // El parche del pantalón va atrás, sobre la cola, y es más chico
+        const tamBolsillo = (op) =>
+          esPantalon() && op.bolsillos === 'Parche' ? { w: 13, h: 14 } : BOLSILLO[op.bolsillos];
         // Con cierre al costado, de ese lado no va bolsillo, salvo que el cierre pase a la costura de atrás
         const cierreAtras = () => tajoListo() && S.op.tajo === 'Atrás al centro' && S.op.bolsillos === 'De costado';
-        const dosBolsillos = () => conElastico() || cierreAtras();
+        const dosBolsillos = () => conElastico() || cierreAtras() || esPantalon();
         function bolsillos(op) {
           const caja = (n, c, w, h) => ({
             n,
@@ -2682,7 +2742,7 @@
               },
             ];
           }
-          const b = BOLSILLO[op.bolsillos];
+          const b = tamBolsillo(op);
           if (!b) return [];
           // El parche suma 3 cm arriba para el dobladillo. El cargo, además, 4 cm de ancho para la tabla
           if (op.bolsillos === 'Parche') return [caja('Bolsillo', '2', b.w, b.h + 3)];
@@ -2725,6 +2785,206 @@
             g: [L * 0.12, 1.5, alto - 1.5],
             nt: [],
           };
+        }
+
+        // ---------- Pantalón: método de Fragor para tejido plano (cm) ----------
+        // Fragor traza la pierna recta con la cintura en su lugar (tiro alto). Lo demás es adaptación propia
+        // Cuánto baja el borde de arriba desde la cintura
+        const bajaTiro = () => ({ Alto: 0, Medio: 4, Bajo: 8 })[S.op.tiro];
+        // La baggy lleva el tiro 2 cm más hondo y 2 cm más por cuarto de cadera
+        const extraBaggy = () => (S.op.pierna === 'Baggy' ? 2 : 0);
+        const alturaTiro = (m) => m.tiro + extraBaggy();
+        // Línea de rodilla: a la mitad entre el tiro y el ruedo del largo completo
+        const alturaRodilla = (m) => (m.tiro + m.largoPantalon) / 2;
+        // Punto donde el tramo que va de a hasta b corta una línea
+        function cruce(a, b, P) {
+          for (let i = 1; i < P.length; i++) {
+            const [c, d] = [P[i - 1], P[i]],
+              [ux, uy] = [b[0] - a[0], b[1] - a[1]],
+              [vx, vy] = [d[0] - c[0], d[1] - c[1]],
+              k = ux * vy - uy * vx,
+              t = ((c[0] - a[0]) * vy - (c[1] - a[1]) * vx) / k,
+              f = ((c[0] - a[0]) * uy - (c[1] - a[1]) * ux) / k;
+            if (f >= -1e-6 && f <= 1 + 1e-6 && t >= -1e-6 && t <= 1) return [a[0] + ux * t, a[1] + uy * t];
+          }
+          return null;
+        }
+        // Corta a la altura y una línea que baja
+        function cortarEn(P, y) {
+          const i = P.findIndex((p) => p[1] >= y - 1e-6);
+          if (i < 1) return P;
+          const [a, b] = [P[i - 1], P[i]];
+          return [...P.slice(0, i), [a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]), y]];
+        }
+        // El costado va en x = 0 y el centro, en un cuarto de cadera. y baja desde la cintura
+        function pantalonPieza(m, op, lado) {
+          const del = lado === 'delantero',
+            H = ((m.cadera + holgura()) / 4) * red() + extraBaggy(),
+            T = alturaTiro(m),
+            hd = Math.min(m.alturaCadera, T - 2),
+            L = largoPrenda(),
+            ep = m.entrepierna * red(),
+            fin = Math.max(m.largoPantalon, L),
+            rod = alturaRodilla(m),
+            aplomo = (H + ep) / 2,
+            elastico = conElastico(),
+            // El trasero lleva el doble de entrepierna y baja 1 cm
+            tiro = del ? [H + ep, T] : [H + 2 * ep, T + 1],
+            // Centro de la cintura: entra 1 y baja 1 (delantero) o entra 2 y sube 3 (trasero).
+            // Con elástico no entra, para que la cintura sea tan ancha como la cadera y el pantalón pase
+            centro = [H - (elastico ? 0 : del ? 1 : 2), del ? 1 : -3],
+            lugar = Math.hypot(centro[0], del ? 0 : 3),
+            cuarto = (m.cintura / 4) * red(),
+            pedido = esPunto() || elastico ? 0 : del ? m.anchoPinzaDel : m.anchoPinzaTra,
+            ap = Math.max(0, Math.min(pedido, lugar - cuarto)),
+            ancho = cuarto + ap,
+            costado = [elastico ? 0 : centro[0] - (del ? ancho : Math.sqrt(Math.max(ancho ** 2 - 9, 0))), 0],
+            // Borde de arriba: en el delantero, una curva apenas hundida; en el trasero, recta
+            borde = (c, k) => (del ? [c, ...q(c, [entre(c[0], k[0], 0.45), c[1] - 0.1], k, 12)] : [c, k]),
+            cintura = borde(centro, costado),
+            cadera = [costado, ...q(costado, [0, hd * 0.45], [0, hd], 10)],
+            pinzas = [];
+          let arriba = cintura,
+            lateral = cadera;
+          const baja = Math.min(bajaTiro(), hd - 6);
+          if (baja) {
+            // Con el tiro más bajo se corta la parte de arriba, en paralelo a la cintura
+            const y = centro[1] + baja,
+              k = cortarEn(cadera, baja).at(-1);
+            arriba = borde([entre(centro[0], H, baja / (hd - centro[1])), y], k);
+            lateral = [k, ...cadera.filter((p) => p[1] > baja + 1e-6)];
+          }
+          if (ap) {
+            // Pinza a la mitad de la cintura, perpendicular a ella
+            const mitad = recorrido(cintura) / 2,
+              en = (d) => {
+                let k = 1;
+                while (k < cintura.length - 1 && d > recorrido([cintura[k - 1], cintura[k]]))
+                  d -= recorrido([cintura[k - 1], cintura[k++]]);
+                return hacia(cintura[k - 1], cintura[k], d);
+              },
+              [a, b] = [en(mitad - ap / 2), en(mitad + ap / 2)],
+              l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+              largo = Math.min(del ? m.largoPinzaDel : m.largoPinzaTra, hd - 3),
+              punta = [
+                (a[0] + b[0]) / 2 + ((b[1] - a[1]) / l) * largo,
+                (a[1] + b[1]) / 2 - ((b[0] - a[0]) / l) * largo,
+              ];
+            // Si al bajar el tiro quedan menos de 4 cm de pinza, no se cose
+            if (!baja) pinzas.push([a, punta, b]);
+            else if (largo - baja >= 4 - 1e-6) pinzas.push([cruce(a, punta, arriba), punta, cruce(b, punta, arriba)]);
+          }
+          const recta = [2, H + ep / 2],
+            // Bordes de la pierna para un contorno total. El delantero mide 2 cm menos que el trasero
+            segun = (total) => {
+              const w = Math.min((total * red()) / 2 + (del ? -1 : 1), recta[1] - recta[0]) / 2;
+              return [aplomo - w, aplomo + w];
+            },
+            // Bordes de la pierna en la rodilla y en el ruedo del largo completo
+            [kn, ru] = {
+              Recta: () => [recta, recta],
+              Palazzo: () => [
+                [-2, recta[1] + 3],
+                [-4, recta[1] + 6],
+              ],
+              Chupín: () => [segun(m.cadera * 0.4), segun(m.cadera * 0.33)],
+              Flare: () => [
+                segun(m.cadera * 0.42),
+                [aplomo - m.cadera * 0.15 * red(), aplomo + m.cadera * 0.15 * red()],
+              ],
+              Mom: () => [segun(m.cadera * 0.48), segun(m.cadera * 0.38)],
+              Baggy: () => [
+                [0, recta[1] + 1],
+                [1, recta[1]],
+              ],
+            }[op.pierna](),
+            enEntrepierna = op.tajo === 'En la entrepierna';
+          let afuera = cortarEn(
+              [
+                [0, hd],
+                [0, T],
+                [kn[0], rod],
+                [ru[0], fin],
+              ],
+              L,
+            ),
+            adentro = cortarEn(
+              [
+                tiro,
+                ...q(tiro, [entre(kn[1], tiro[0], 0.22), entre(tiro[1], rod, 0.45)], [kn[1], rod], 14),
+                [ru[1], fin],
+              ],
+              L,
+            ),
+            tajo = null;
+          const entrepierna = recorrido(adentro);
+          if (tajoListo()) {
+            // Desde donde empieza, el tajo baja derecho hasta el ruedo
+            const linea = enEntrepierna ? adentro : afuera,
+              a = cortarEn(linea, L - S.largoTajo).at(-1),
+              b = linea.at(-1),
+              nueva = [...linea.filter((p) => p[1] < a[1] - 1e-6), a, b],
+              l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+              e = enEntrepierna ? 1 : -1;
+            if (enEntrepierna) adentro = nueva;
+            else afuera = nueva;
+            tajo = { a, b, n: [(e * (b[1] - a[1])) / l, (-e * (b[0] - a[0])) / l], sube: enEntrepierna };
+          }
+          const P = [
+              ...arriba,
+              ...lateral.slice(1),
+              ...afuera.slice(1),
+              ...[...adentro].reverse(),
+              ...q(tiro, [H, tiro[1]], [H, hd], 14),
+            ],
+            b = tamBolsillo(op);
+          let marca;
+          if (b && op.bolsillos === 'Parche' && !del) {
+            const punta = pinzas[0]?.[1] || [H * 0.45, baja + 4];
+            marca = [punta[0] - b.w / 2, punta[1] + 2, b.w, b.h];
+          }
+          if (b && op.bolsillos === 'Cargo' && del) {
+            const y = Math.min(T + 4, L - b.h - 5);
+            marca = [Math.max(bordes(P, y)[0], bordes(P, y + b.h)[0]) + 2, y, b.w, b.h];
+          }
+          return {
+            n: `Pantalón ${lado}`,
+            c: '2 en espejo',
+            P,
+            f: false,
+            pinzas,
+            marca,
+            tajo,
+            // Lugar para la vista del tajo del lado derecho
+            vistaDerecha: enEntrepierna,
+            // La línea de aplomo es el hilo recto
+            g: [aplomo, Math.min(T + 3, L - 14), L - 3],
+            nt: [
+              ...(hd > baja + 2 ? [[0, hd, -1, 0]] : []),
+              ...(L > rod + 4 && !(tajo && L - S.largoTajo < rod)
+                ? [
+                    [kn[0], rod, -1, 0],
+                    [kn[1], rod],
+                  ]
+                : []),
+              ...(op.bolsillos === 'De costado' ? aberturaBolsillo().map((y) => [bordes(P, y)[0], y, -1, 0]) : []),
+            ],
+            ruedo: adentro.at(-1)[0] - afuera.at(-1)[0],
+            rodilla: kn[1] - kn[0],
+            boca: ru[1] - ru[0],
+            entrepierna,
+            // Borde de arriba ya cosido, sin las pinzas
+            borde: recorrido(arriba) - pinzas.reduce((t, [a, , c]) => t + Math.hypot(a[0] - c[0], a[1] - c[1]), 0),
+          };
+        }
+        function pantalonPiezas(m, op) {
+          const piernas = ['delantero', 'trasero'].map((l) => pantalonPieza(m, op, l)),
+            vuelta = 2 * (piernas[0].borde + piernas[1].borde);
+          return [
+            ...piernas,
+            conElastico() ? pretinaElastico(vuelta) : pretina({ cintura: bajaTiro() ? vuelta : m.cintura * red() }, 3),
+            ...bolsillos(op),
+          ];
         }
 
         // ---------- Vestido: corpiño y manga de Fragor para tejido plano (cm) ----------
@@ -3459,36 +3719,7 @@
           if (p === 'falda') return faldaCompleta(m, op);
           if (p === 'remera') return esPunto() ? remeraPiezas(m, op) : remeraPlanaPiezas(m, op);
           if (p === 'vestido') return vestidoPiezas(m, op);
-          // pantalón
-          const h = holgura(),
-            r = [];
-          for (const [lado, ef, ex] of [
-            ['delantero', 1 / 16, 0],
-            ['trasero', 1 / 8, 1],
-          ]) {
-            const e = m.cadera * ef,
-              hq = ((m.cadera + h) / 4) * red() + ex,
-              wq = (m.cintura / 4) * red() + ex * 1.5,
-              T = m.tiro,
-              hd = m.alturaCadera;
-            const L = m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
-              hh = { Recta: 11, Ancha: 15, Chupín: 8.5 }[op.pierna] || 11;
-            const cx = (e + hq) / 2,
-              top = ex ? -3 : 0,
-              cb = ex ? e + 2 : e + 0.5;
-            const P = [
-              [cb, top],
-              [e + wq, 0],
-              ...q([e + wq, 0], [e + hq, hd * 0.4], [e + hq, hd], 8),
-              [cx + hh, L],
-              [cx - hh, L],
-              [0, T],
-              ...q([0, T], [e, T], [e, T * 0.6], 8),
-            ];
-            r.push({ n: `Pantalón ${lado}`, c: '2', P, f: false, g: [cx, T + 4, L - 6], nt: [[e + hq, hd]] });
-          }
-          r.push(pretina(m, 3));
-          return r;
+          return pantalonPiezas(m, op);
         }
 
         // ---------- Dibujo ----------
@@ -3690,71 +3921,14 @@
               ),
             );
           if (op.bolsillos === 'De costado')
-            for (const e of dosBolsillos() ? [1, -1] : [del ? 1 : -1]) {
-              const x = (y) => altoCostado(costado, y),
-                { largo, ancho, abertura } = bolsilloCostado(),
-                [y1, y2] = [yCin + 5, yCin + 5 + abertura],
-                medio = (y1 + y2) / 2,
-                fondo = x(medio) - ancho;
-              g.push(
-                linea(
-                  [
-                    [e * (x(y1) - 0.5), y1],
-                    [e * (x(medio) - 0.7), medio],
-                    [e * (x(y2) - 0.5), y2],
-                  ],
-                  0.4,
-                ),
-                linea(
-                  [
-                    ...q([e * (x(y1) - 0.6), y1], [e * fondo, y1 + 1], [e * fondo, y1 + largo * 0.5], 8),
-                    ...q([e * fondo, y1 + largo * 0.5], [e * fondo, y1 + largo], [e * (x(y2) - 0.7), y2 + 1], 8),
-                  ],
-                  0.2,
-                  PUNTADA,
-                ),
-              );
-            }
+            g.push(dibujoDeCostado(costado, yCin + 5, dosBolsillos() ? [1, -1] : [del ? 1 : -1]));
           const b = del && BOLSILLO[op.bolsillos];
           if (b) {
             const cargo = op.bolsillos === 'Cargo',
               w = b.w * 0.7,
               y = Math.min(yCin + (cargo ? hd + 5 : 12), yRu - b.h - 5),
               x = Math.min(altoCostado(costado, Math.min(y, yCad)) - w - 1.4, cargo ? 99 : cin * 0.5);
-            for (const e of [1, -1]) {
-              const caja = (y1, y2, s = 0) => [
-                [e * (x - s), y1],
-                [e * (x + w + s), y1],
-                [e * (x + w + s), y2 - 1],
-                [e * (x + w + s - 1), y2],
-                [e * (x - s + 1), y2],
-                [e * (x - s), y2 - 1],
-              ];
-              g.push(forma(caja(y, y + b.h), tono('Bolsillo'), 0.34));
-              if (cargo) {
-                for (const k of [0.36, 0.64])
-                  g.push(
-                    linea(
-                      [
-                        [e * (x + w * k), y + 4],
-                        [e * (x + w * k), y + b.h],
-                      ],
-                      0.25,
-                    ),
-                  );
-                g.push(forma(caja(y - 0.6, y + 5, 0.4), tono('Tapa'), 0.34));
-              } else
-                g.push(
-                  linea(
-                    [
-                      [e * x, y + 2.4],
-                      [e * (x + w), y + 2.4],
-                    ],
-                    0.2,
-                    PUNTADA,
-                  ),
-                );
-            }
+            g.push(dibujoAplicado(op, b, x, y));
           }
           if (tajo)
             g.push(
@@ -3768,6 +3942,77 @@
               }),
             );
           return { svg: g.join(''), ancho: Math.max(xRu, xCad + 1), alto: yRu };
+        }
+        // Bolsillo de costado: abertura desde y0 y forma por dentro
+        function dibujoDeCostado(costado, y0, lados) {
+          const g = [];
+          for (const e of lados) {
+            const x = (y) => altoCostado(costado, y),
+              { largo, ancho, abertura } = bolsilloCostado(),
+              [y1, y2] = [y0, y0 + abertura],
+              medio = (y1 + y2) / 2,
+              fondo = x(medio) - ancho;
+            g.push(
+              linea(
+                [
+                  [e * (x(y1) - 0.5), y1],
+                  [e * (x(medio) - 0.7), medio],
+                  [e * (x(y2) - 0.5), y2],
+                ],
+                0.4,
+              ),
+              linea(
+                [
+                  ...q([e * (x(y1) - 0.6), y1], [e * fondo, y1 + 1], [e * fondo, y1 + largo * 0.5], 8),
+                  ...q([e * fondo, y1 + largo * 0.5], [e * fondo, y1 + largo], [e * (x(y2) - 0.7), y2 + 1], 8),
+                ],
+                0.2,
+                PUNTADA,
+              ),
+            );
+          }
+          return g.join('');
+        }
+        // Bolsillo parche o cargo, de los dos lados, con su esquina en x, y
+        function dibujoAplicado(op, b, x, y) {
+          const cargo = op.bolsillos === 'Cargo',
+            w = b.w * 0.7,
+            g = [];
+          for (const e of [1, -1]) {
+            const caja = (y1, y2, s = 0) => [
+              [e * (x - s), y1],
+              [e * (x + w + s), y1],
+              [e * (x + w + s), y2 - 1],
+              [e * (x + w + s - 1), y2],
+              [e * (x - s + 1), y2],
+              [e * (x - s), y2 - 1],
+            ];
+            g.push(forma(caja(y, y + b.h), tono('Bolsillo'), 0.34));
+            if (cargo) {
+              for (const k of [0.36, 0.64])
+                g.push(
+                  linea(
+                    [
+                      [e * (x + w * k), y + 4],
+                      [e * (x + w * k), y + b.h],
+                    ],
+                    0.25,
+                  ),
+                );
+              g.push(forma(caja(y - 0.6, y + 5, 0.4), tono('Tapa'), 0.34));
+            } else
+              g.push(
+                linea(
+                  [
+                    [e * x, y + 2.4],
+                    [e * (x + w), y + 2.4],
+                  ],
+                  0.2,
+                  PUNTADA,
+                ),
+              );
+          }
+          return g.join('');
         }
         // Medio ancho de la prenda a una altura, siguiendo el costado
         const altoCostado = (P, y) =>
@@ -4156,47 +4401,138 @@
         }
 
         function dibujoPantalon(m, op, del, { yCin, yCad, cin, cad }) {
-          const yT = yCin + m.tiro,
-            fin = yCin + m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
-            w = { Recta: 17.5, Ancha: 24, Chupín: 13.5 }[op.pierna],
-            x1 = { Recta: 2, Ancha: 1.2, Chupín: 3 }[op.pierna],
-            x2 = x1 + w,
-            muslo = entre(cad, x2, x2 > cad ? 0.3 : 0.1),
+          const baja = bajaTiro(),
+            yT = yCin + alturaTiro(m),
+            y0 = yCin + baja,
+            fin = yCin + largoPrenda(),
+            yK = yCin + alturaRodilla(m),
+            yF = Math.max(fin, yCin + m.largoPantalon),
+            [d, t] = ['delantero', 'trasero'].map((l) => pantalonPieza(m, op, l)),
+            pieza = del ? d : t,
+            cd = cad + extraBaggy() * 0.8,
+            // Medio contorno de la pierna, en la misma escala que la cadera, alrededor de su eje
+            pierna = (ancho, eje) => {
+              const w = ancho * 0.39,
+                x = Math.max(eje - w / 2, 0.7);
+              return [x, x + w];
+            },
+            [k1, k2] = pierna(d.rodilla + t.rodilla, cad * 0.53),
+            [r1, r2] = pierna(d.boca + t.boca, cad * 0.53),
+            // Costado completo, desde la cintura. El borde de arriba depende del tiro
+            lado = [[cin, yCin], ...q([cin, yCin], [cd + 0.3, yCin + m.alturaCadera * 0.4], [cd, yCad], 10)],
+            xBorde = altoCostado(lado, y0),
+            afuera = cortarEn(
+              [
+                ...lado.filter((p) => p[1] > y0 + 1e-6),
+                // Las piernas anchas caen derechas desde la cadera; las demás se marcan en la rodilla
+                ...(['Recta', 'Palazzo', 'Baggy'].includes(op.pierna)
+                  ? q([cd, yCad], [entre(cd, r2, 0.25), entre(yCad, yF, 0.35)], [r2, yF], 24)
+                  : [
+                      ...q([cd, yCad], [cd, entre(yCad, yK, 0.45)], [k2, yK], 14),
+                      ...q([k2, yK], [entre(k2, r2, 0.35), entre(yK, yF, 0.5)], [r2, yF], 10),
+                    ]),
+              ],
+              fin,
+            ),
+            adentro = cortarEn(
+              [
+                [0, yT],
+                ...q([0, yT], [entre(k1, 0, 0.7), entre(yT, yK, 0.4)], [k1, yK], 12),
+                ...q([k1, yK], [entre(k1, r1, 0.35), entre(yK, yF, 0.5)], [r1, yF], 10),
+              ],
+              fin,
+            ),
+            [x1, x2] = [adentro.at(-1)[0], afuera.at(-1)[0]],
+            costado = [[xBorde, y0], ...afuera],
             P = [
-              [0, yCin],
-              [cin, yCin],
-              ...q([cin, yCin], [cad + 0.3, yCin + m.alturaCadera * 0.4], [cad, yCad], 10),
-              ...q([cad, yCad], [muslo, entre(yCad, fin, 0.35)], [x2, fin], 14),
+              [0, y0],
+              ...costado,
               ...q([x2, fin], [(x1 + x2) / 2, fin + 0.9], [x1, fin], 6),
-              ...q([x1, fin], [x1 - 0.6, entre(yT, fin, 0.4)], [0, yT], 12),
+              ...[...adentro].reverse().slice(1),
             ],
             color = tono(del ? 'Pantalón delantero' : 'Pantalón trasero'),
             g = [];
           for (const X of [P, espejo(P)]) g.push(forma(X, color));
           g.push(volumen(entera(P)));
-          for (const e of [1, -1])
+          for (const e of [1, -1]) {
+            if (fin > yT + 14)
+              g.push(
+                pliegue([e * 6.5, yT + 5], [e * 0.6, yT - 0.3], e * 0.9, e * 0.8),
+                pliegue([e * 5, yT + 9], [e * 0.9, yT + 1.6], 0, e * 0.5),
+              );
             g.push(
-              pliegue([e * 6.5, yT + 5], [e * 0.6, yT - 0.3], e * 0.9, e * 0.8),
-              pliegue([e * 5, yT + 9], [e * 0.9, yT + 1.6], 0, e * 0.5),
               linea(
                 [
-                  [e * x1, fin - 2],
-                  [e * x2, fin - 2],
+                  [e * (x1 + 0.2), fin - 2],
+                  [e * (x2 - 0.2), fin - 2],
                 ],
                 0.2,
                 PUNTADA,
               ),
             );
-          if (del)
-            // Bragueta
+          }
+          if (conElastico())
+            for (let i = 0; i <= 9; i++) {
+              const x = (xBorde * (i + 0.4)) / 10;
+              g.push(
+                par(
+                  [
+                    [x, y0 + 0.1],
+                    [x * 1.02, y0 + 3 + ((i * 7) % 5)],
+                  ],
+                  0.18,
+                ),
+              );
+            }
+          if (pieza.pinzas.length) {
+            const xP = cin * 0.52;
             g.push(
-              linea(
-                [[3, yCin], [3, yCin + 11], ...q([3, yCin + 11], [2.8, yCin + 15], [0, yCin + 16.5], 8)],
-                0.2,
-                PUNTADA,
+              par(
+                [
+                  [xP + baja * 0.06, y0],
+                  [xP + 0.6, yCin + (del ? m.largoPinzaDel : m.largoPinzaTra)],
+                ],
+                0.3,
               ),
             );
-          return { svg: g.join(''), ancho: Math.max(cad, x2), alto: fin };
+          }
+          if (del && !conElastico()) {
+            // Bragueta
+            const h = Math.max(yT - y0 - 10, 7);
+            g.push(
+              linea([[3, y0], [3, y0 + h - 5], ...q([3, y0 + h - 5], [2.8, y0 + h - 1], [0, y0 + h], 8)], 0.2, PUNTADA),
+            );
+          }
+          if (op.bolsillos === 'De costado') g.push(dibujoDeCostado(costado, yCin + aberturaBolsillo()[0], [1, -1]));
+          const b = tamBolsillo(op);
+          if (b && del === (op.bolsillos === 'Cargo')) {
+            const w = b.w * 0.7,
+              y = yCin + pieza.marca[1];
+            g.push(
+              dibujoAplicado(
+                op,
+                b,
+                del ? Math.min(altoCostado(costado, y), altoCostado(costado, y + b.h)) - w - 0.8 : cd * 0.53 - w / 2,
+                y,
+              ),
+            );
+          }
+          if (tajoListo()) {
+            // Se borra la tela que se abre y se marca el borde
+            const e = op.tajo === 'Al costado' ? 1 : -1,
+              L = e > 0 ? afuera : adentro,
+              a = cortarEn(L, fin - S.largoTajo).at(-1),
+              c = L.at(-1),
+              abre = [c[0] - e * Math.min(2.4, S.largoTajo * 0.16), fin + 0.2];
+            for (const k of [1, -1]) {
+              const M = (Q) => Q.map(([x, y]) => [k * x, y]);
+              g.push(
+                `<polygon points="${puntos(M([a, abre, [abre[0], fin + 1], [c[0] + e * 0.5, fin + 1], [c[0] + e * 0.5, fin - 0.5], [a[0] + e * 0.4, a[1]]]))}" fill="var(--bg)"/>`,
+                linea(M([a, abre]), 0.42),
+              );
+            }
+          }
+          return { svg: g.join(''), ancho: Math.max(cd, ...afuera.map((p) => p[0])), alto: fin, y0, xBorde };
         }
 
         // Pretina de la falda o del pantalón, sobre la cintura
@@ -4223,7 +4559,7 @@
                 ),
               );
             }
-          else if (S.prenda === 'pantalon' && del)
+          else if (esPantalon() && del)
             g.push(
               linea(
                 [
@@ -4239,9 +4575,9 @@
 
         function vistaPrenda(m, op, del) {
           const E = ejes(m);
-          if (S.prenda === 'pantalon') {
+          if (esPantalon()) {
             const p = dibujoPantalon(m, op, del, E);
-            return { ...p, svg: p.svg + dibujoPretina(del, E), arriba: E.yCin - 5 };
+            return { ...p, svg: p.svg + dibujoPretina(del, { yCin: p.y0, cin: p.xBorde }), arriba: p.y0 - 5 };
           }
           if (S.prenda === 'falda') {
             const f = dibujoFalda(m, op, del, E);
@@ -4332,7 +4668,7 @@
             }
             // Lugar para la vista del tajo, a la izquierda (centro) o a la derecha (costado)
             const vista = pz.tajo ? vistaTajo() : 0;
-            pz.vd = pz.f ? vista : 0;
+            pz.vd = pz.f || pz.vistaDerecha ? vista : 0;
             pz.ox = x - minx + pad + vista - pz.vd;
             pz.oy = y - miny + pad + 5 + E;
             pz.w = w;
@@ -4590,26 +4926,122 @@
         }
 
         // ---------- Instrucciones ----------
-        const PASOS = {
-          pantalon: [
-            'Cosé las pinzas traseras y armá los bolsillos, si lleva.',
-            'Uní delantero y trasero de cada pierna por el costado, haciendo coincidir los piquetes de cadera.',
-            'Cerrá la entrepierna de cada pierna.',
-            'Meté una pierna dentro de la otra (derecho con derecho) y cosé el tiro completo, reforzando la curva.',
-            'Colocá el cierre en el delantero.',
-            'Uní la pretina, doblala y terminala por el revés.',
-            'Probá el largo y hacé los ruedos.',
-          ],
-        };
-        // En tela de punto no hay pinzas: se sacan esos pasos y menciones
-        const sinPinzas = (pasos) =>
-          pasos
-            .filter((p) => !/^(Marcá y cosé|Cosé) las pinzas (de|del)/.test(p))
-            .map((p) =>
-              p
-                .replace('Cosé las pinzas traseras y armá', 'Armá')
-                .replace('haciendo coincidir costuras y pinzas', 'haciendo coincidir las costuras'),
+        // Bolsillos parche y cargo, en la falda y en el pantalón. lugar: dónde se cosen
+        function pasosAplicado(lugar) {
+          const bol = S.op.bolsillos,
+            r = [];
+          if (bol === 'Parche')
+            r.push(
+              `Doblá hacia adentro 3 cm del borde de arriba de cada bolsillo y pespunteá. Planchá el margen de los otros lados hacia adentro y cosé los bolsillos ${lugar}.`,
             );
+          if (bol === 'Cargo')
+            r.push(
+              'Doblá cada bolsillo por las líneas naranjas y llevá los dos pliegues al centro, para formar la tabla. Planchala y sujetala arriba y abajo.',
+              `Doblá hacia adentro 3 cm del borde de arriba y pespunteá. Planchá el margen de los otros lados y cosé los bolsillos ${lugar}.`,
+              'Cosé las tapas de a dos, derecho con derecho, dejando abierto el lado de arriba. Dalas vuelta, planchalas y cosé cada una 1 cm por encima de su bolsillo.',
+            );
+          return r;
+        }
+        const pinzasPantalon = () =>
+          pantalonPiezas(S.m, S.op)
+            .filter((p) => p.pinzas?.length)
+            .map((p) => p.n.split(' ')[1]);
+        const pasosElastico = (contorno) => [
+          'Cerrá la pretina en un anillo, doblala a la mitad a lo largo y unila a la cintura. Dejá 3 cm sin coser.',
+          `Cortá un elástico de 3 cm de ancho y ${Math.round(contorno * 0.9) + 2} cm de largo. Pasalo por la pretina, cosé las puntas superpuestas 2 cm y cerrá la abertura.`,
+        ];
+        const juntas = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0]);
+        function pasosPantalon() {
+          const { bolsillos: bol, tajo: dondeTajo } = S.op,
+            pinzas = pinzasPantalon(),
+            elastico = conElastico(),
+            conTajo = tajoListo(),
+            L = largoPrenda(),
+            [d, t] = ['delantero', 'trasero'].map((l) => pantalonPieza(S.m, S.op, l)),
+            rodilla = d.nt.some(([, y]) => y === alturaRodilla(S.m)),
+            hasta = (lado) => (conTajo && dondeTajo === lado ? ', hasta donde empieza el tajo' : ''),
+            difiere = t.entrepierna - d.entrepierna,
+            cierre = { Alto: '15 a 18', Medio: '12 a 15', Bajo: '8 a 10' }[S.op.tiro],
+            r = [];
+          if (pinzas.length)
+            r.push(`Marcá y cosé las pinzas de cintura (${juntas(pinzas)}). Planchalas hacia el centro.`);
+          r.push(
+            ...pasosAplicado(
+              bol === 'Parche'
+                ? 'sobre los traseros, donde están marcados'
+                : 'sobre los delanteros, donde están marcados',
+            ),
+          );
+          if (conTajo) r.push('Terminá los bordes de la vista del tajo con overlock o zigzag.');
+          if (!elastico)
+            r.push(
+              'Uní los dos delanteros por el tiro, desde donde termina el cierre hasta 2 cm antes de la entrepierna.',
+              `Colocá un cierre común de ${cierre} cm en el centro del delantero, desde la cintura.`,
+            );
+          if (bol === 'De costado')
+            r.push(
+              'Cosé una pieza de bolsillo a cada costado de los delanteros y de los traseros, derecho con derecho, entre los piquetes. Planchalas hacia afuera.',
+            );
+          r.push(
+            `Uní cada delantero con su trasero por el costado${hasta('Al costado')}, haciendo coincidir los piquetes de cadera${rodilla ? ' y de rodilla' : ''}.${bol === 'De costado' ? ' Seguí la costura alrededor del bolsillo, sin cerrar la abertura.' : ''}`,
+            `Cerrá la entrepierna de cada pierna${hasta('En la entrepierna')}${rodilla ? ', haciendo coincidir los piquetes de rodilla' : ''}.${Math.abs(difiere) >= 0.3 ? ` La curva del ${difiere > 0 ? 'delantero' : 'trasero'} mide ${fmt(Math.abs(difiere))} cm menos: estirala apenas para que coincida.` : ''}`,
+          );
+          if (conTajo)
+            r.push(
+              'Planchá la vista del tajo hacia adentro, de los dos lados, y pespunteala o cosela a mano por el revés.',
+            );
+          r.push(
+            `Meté una pierna dentro de la otra, derecho con derecho, y cosé el tiro${elastico ? ' completo, de la cintura de adelante a la de atrás' : ' que falta: desde el cierre, por la entrepierna, hasta la cintura de atrás'}. Pasá una segunda costura en la curva para reforzarla.`,
+          );
+          if (elastico) r.push(...pasosElastico(contornoTiro(S.m)));
+          else
+            r.push(`Uní la pretina a la cintura. Doblala, terminala por el revés y cerrala con un botón o un gancho.`);
+          r.push(
+            L > alturaRodilla(S.m)
+              ? 'Probátelo con los zapatos que vas a usar, marcá el largo y hacé los ruedos.'
+              : 'Probátelo, marcá el largo y hacé los ruedos.',
+          );
+          return r;
+        }
+        // Contorno del cuerpo donde va el borde de arriba, entre la cintura y la cadera
+        const contornoTiro = (m) => entre(m.cintura, m.cadera, bajaTiro() / m.alturaCadera);
+        function consejosPantalon() {
+          const c = [],
+            { pierna, tiro, bolsillos: bol, tajo } = S.op,
+            [d, t] = ['delantero', 'trasero'].map((l) => pantalonPieza(S.m, S.op, l)),
+            ruedo = d.ruedo + t.ruedo,
+            justo = ruedo < 34 && largoPrenda() > alturaRodilla(S.m) + 15;
+          if (esPunto()) {
+            c.push(
+              'Fragor pide tela plana y sin elasticidad para este pantalón. En tela de punto, probalo antes en una tela parecida.',
+            );
+            if (!conElastico())
+              c.push('Con tela de punto, la cintura "Con elástico" es más fácil de coser que el cierre.');
+          }
+          c.push(
+            'El tiro es lo que más cambia de una persona a otra: hacé una prueba en tela barata y sentate con ella puesta. Si tira al sentarte, bajá la curva de a 1 cm.',
+            `Cada pierna terminada mide ${fmt(ruedo)} cm de contorno en el ruedo.${justo && !tajoListo() ? ' Medite el talón y el empeine: si no pasa, sumá un tajo.' : ''}`,
+          );
+          if (tiro !== 'Alto' && !conElastico())
+            c.push(
+              'La pretina es recta. Con este tiro puede quedar separada atrás: probátela con alfileres antes de coserla y, si sobra, achicá el centro de atrás.',
+            );
+          if (bol === 'Parche' || bol === 'Cargo')
+            c.push('El lugar del bolsillo es orientativo: prendelo con alfileres y probátelo antes de coserlo.');
+          const propias = [
+            pierna !== 'Recta' && `la pierna ${pierna.toLowerCase()}`,
+            tiro !== 'Alto' && `el tiro ${tiro.toLowerCase()}`,
+            S.op.largo !== 'Completo' && S.op.largo !== 'Tobillero' && 'los largos cortos',
+            conElastico() && 'el elástico',
+            bol !== 'Sin bolsillos' && 'los bolsillos',
+            tajo !== 'Sin tajo' && tajoListo() && 'el tajo',
+          ].filter(Boolean);
+          if (propias.length)
+            c.push(
+              `Fragor explica solo el pantalón recto con la cintura en su lugar. No incluye ${propias.join(' ni ')}: es una adaptación de Hilván, así que hacé antes una prueba en tela barata.`,
+            );
+          return c;
+        }
         // Los pasos de la falda dependen de sus opciones
         function pasosFalda() {
           const { tajo, bolsillos: bol } = S.op,
@@ -4630,16 +5062,7 @@
             esPlato() || gajos()
               ? 'sobre la delantera. Antes, prendela con alfileres y probátela para elegir la altura'
               : 'sobre la delantera, donde está marcado';
-          if (bol === 'Parche')
-            r.push(
-              `Doblá hacia adentro 3 cm del borde de arriba de cada bolsillo y pespunteá. Planchá el margen de los otros lados hacia adentro y cosé los bolsillos ${lugar}.`,
-            );
-          if (bol === 'Cargo')
-            r.push(
-              'Doblá cada bolsillo por las líneas naranjas y llevá los dos pliegues al centro, para formar la tabla. Planchala y sujetala arriba y abajo.',
-              `Doblá hacia adentro 3 cm del borde de arriba y pespunteá. Planchá el margen de los otros lados y cosé los bolsillos ${lugar}.`,
-              'Cosé las tapas de a dos, derecho con derecho, dejando abierto el lado de arriba. Dalas vuelta, planchalas y cosé cada una 1 cm por encima de su bolsillo.',
-            );
+          r.push(...pasosAplicado(lugar));
           if (gajos())
             r.push(
               `Uní los gajos en dos grupos de ${gajos() / 2}, de la cintura al ruedo: uno es la delantera y el otro, la trasera. Planchá las costuras abiertas.${alCostado ? ' Los dos gajos con la vista del tajo tienen que quedar en el mismo costado.' : ''}`,
@@ -4679,11 +5102,7 @@
             r.push(
               'Pasá dos costuras largas (4 a 5 mm) paralelas por el borde de la cintura, una a cada lado de la línea de costura. Tirá de los hilos y repartí el frunce hasta que mida lo mismo que la pretina.',
             );
-          if (conElastico())
-            r.push(
-              'Cerrá la pretina en un anillo, doblala a la mitad a lo largo y unila a la cintura. Dejá 3 cm sin coser.',
-              `Cortá un elástico de 3 cm de ancho y ${Math.round(S.m.cintura * 0.9) + 2} cm de largo. Pasalo por la pretina, cosé las puntas superpuestas 2 cm y cerrá la abertura.`,
-            );
+          if (conElastico()) r.push(...pasosElastico(S.m.cintura));
           else r.push('Uní la pretina a la cintura, doblala a la mitad y terminala por el revés.');
           r.push(
             ...(esPlato() || esSector()
@@ -5199,12 +5618,13 @@
             // Vértice que más se aparta de la recta entre i y j
             desvio = (i, j) => {
               const [a, b] = [en(i), en(j)],
-                l = lejos(a, b) || 1;
+                l = lejos(a, b);
               let max = 0,
                 k = i;
               for (let v = i + 1; v < j; v++) {
                 const p = en(v),
-                  d = Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l;
+                  // Si la pieza tiene una sola esquina, la vuelta empieza y termina en el mismo punto
+                  d = l ? Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l : lejos(a, p);
                 if (d > max) [max, k] = [d, v];
               }
               return [max, k];
@@ -5403,15 +5823,12 @@
                   : pasosRemeraPlana()
                 : esVestido()
                   ? pasosVestido()
-                  : esPunto()
-                    ? sinPinzas(PASOS[S.prenda])
-                    : PASOS[S.prenda];
+                  : pasosPantalon();
           $('#orden').innerHTML = pasos.map((s) => `<li>${esc(s)}</li>`).join('');
           const c = [t.no];
           if (t.t === 'punto' && S.prenda === 'falda' && !conElastico())
             c.push('Con tela de punto, la cintura "Con elástico" es más fácil de coser que el cierre.');
-          if (t.t === 'punto' && S.prenda === 'pantalon')
-            c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
+          if (esPantalon()) c.push(...consejosPantalon());
           if (esRemera()) c.push(...(esPunto() ? consejosRemera() : consejosRemeraPlana()));
           if (esVestido()) c.push(...consejosVestido());
           if (llevaFalda()) c.push(...consejosFalda());
