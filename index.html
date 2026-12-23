@@ -394,7 +394,7 @@
               <input type="number" id="valorManga" min="0.5" inputmode="decimal" />
               <p class="note" id="mangaNota"></p>
             </div>
-            <div id="bloqueLargo" hidden>
+            <div id="bloqueLargo">
               <label for="largoPrenda" id="largoTitulo"></label>
               <input type="number" id="largoPrenda" min="1" step="0.5" inputmode="decimal" />
               <p class="note" id="largoNota"></p>
@@ -1056,6 +1056,12 @@
             c: 'Sentada en una silla dura, por el costado, de la cintura al asiento.',
             e: (m) => m.altura * 0.16,
           },
+          entrepierna: {
+            n: 'Entrepierna delantera',
+            c: 'No se mide: es el contorno de cadera dividido 20. En el trasero se usa el doble.',
+            // La tabla de Fragor da entre 4 y 6,5 cm, según el talle
+            e: (m) => m.cadera / 20,
+          },
           largoPantalon: {
             n: 'Largo de pantalón',
             c: 'Por el costado, de la cintura al piso, descalza.',
@@ -1080,6 +1086,7 @@
           'largoManga',
           'puno',
           'tiro',
+          'entrepierna',
           'largoPantalon',
           'largoPinzaDel',
           'anchoPinzaDel',
@@ -1776,7 +1783,18 @@
           },
           pantalon: {
             n: 'Pantalón',
-            med: ['cintura', 'cadera', 'alturaCadera', 'tiro', 'largoPantalon'],
+            med: [
+              'cintura',
+              'cadera',
+              'alturaCadera',
+              'tiro',
+              'entrepierna',
+              'largoPinzaDel',
+              'anchoPinzaDel',
+              'largoPinzaTra',
+              'anchoPinzaTra',
+              'largoPantalon',
+            ],
             op: { pierna: ['Recta', 'Ancha', 'Chupín'], largo: ['Completo', 'Tobillero'] },
           },
         };
@@ -2037,8 +2055,10 @@
         const tajoListo = () => llevaTajo() && S.largoTajo != null && S.largoTajo <= maxTajo();
         // Largo de la falda y la remera: sale de la opción elegida y se puede cambiar a mano.
         // La falda tiene que pasar la cadera, y la remera, la axila
+        const esPantalon = () => S.prenda === 'pantalon';
         const largoBase = () => {
           const { m, op } = S;
+          if (esPantalon()) return m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0);
           if (!esRemera()) return op.largo === 'Larga' ? m.largoPantalon : LARGO_FALDA[op.largo];
           const cadera = m.talleDel + m.alturaCadera;
           return { 'Crop top': m.talleDel, Corta: m.talleDel + 10, 'A la cadera': cadera, Remerón: cadera + 9 }[
@@ -2046,7 +2066,15 @@
           ];
         };
         const minLargo = () =>
-          Math.ceil(esRemera() ? (esPunto() ? S.m.alturaAxila + 12 : S.m.talleDel) : S.m.alturaCadera + 5);
+          Math.ceil(
+            esPantalon()
+              ? S.m.tiro + 8
+              : esRemera()
+                ? esPunto()
+                  ? S.m.alturaAxila + 12
+                  : S.m.talleDel
+                : S.m.alturaCadera + 5,
+          );
         const largoPrenda = () => (S.largoPrenda >= minLargo() ? S.largoPrenda : largoBase());
         // ---------- Mangas y tirantes ----------
         // Tirante que lleva la prenda (ancho terminado y si es finito), o null si no corresponde
@@ -2090,14 +2118,13 @@
               : 'Desde la punta del hombro. Podés cambiarlo.';
         }
         function pintarLargo(escribiendo) {
-          $('#bloqueLargo').hidden = !llevaFalda() && !esRemera();
-          if ($('#bloqueLargo').hidden) return;
-          $('#largoTitulo').textContent = `Largo de la ${esRemera() ? 'remera' : 'falda'} (cm)`;
+          $('#largoTitulo').textContent =
+            `Largo ${esPantalon() ? 'del pantalón' : esRemera() ? 'de la remera' : 'de la falda'} (cm)`;
           if (!escribiendo) $('#largoPrenda').value = S.largoPrenda ?? largoBase();
           const corto = S.largoPrenda != null && S.largoPrenda < minLargo();
           $('#largoNota').classList.toggle('falta', corto);
           $('#largoNota').textContent = corto
-            ? `Tiene que medir al menos ${minLargo()} cm para ${esRemera() ? (esPunto() ? 'pasar la axila' : 'llegar a la cintura') : 'pasar la cadera'}. Por ahora, el molde usa ${fmt(largoBase())} cm.`
+            ? `Tiene que medir al menos ${minLargo()} cm para ${esRemera() ? (esPunto() ? 'pasar la axila' : 'llegar a la cintura') : esPantalon() ? 'pasar el tiro' : 'pasar la cadera'}. Por ahora, el molde usa ${fmt(largoBase())} cm.`
             : `${esRemera() ? 'Desde el hombro, junto al cuello' : `Desde la cintura${esVestido() ? '' : ', sin contar la pretina'}`}. Podés cambiarlo.`;
         }
         // Holgura en tejido plano: se suma a cada cuarto de cadera (y de busto, en el vestido). La cintura va justa
@@ -2524,6 +2551,116 @@
             nt: [],
           };
         }
+
+        // ---------- Pantalón: método de Fragor para tejido plano (cm) ----------
+        // El costado va en x = 0 y el centro, en un cuarto de cadera. y baja desde la cintura
+        function pantalonPieza(m, op, lado) {
+          const del = lado === 'delantero',
+            H = ((m.cadera + holgura()) / 4) * red(),
+            T = m.tiro,
+            hd = Math.min(m.alturaCadera, T - 2),
+            L = largoPrenda(),
+            ep = m.entrepierna * red(),
+            // Línea de rodilla: a la mitad entre el tiro y el ruedo del largo completo
+            fin = Math.max(m.largoPantalon, L),
+            rod = (T + m.largoPantalon) / 2,
+            aplomo = (H + ep) / 2,
+            // El trasero lleva el doble de entrepierna y baja 1 cm
+            tiro = del ? [H + ep, T] : [H + 2 * ep, T + 1],
+            // Centro de la cintura: entra 1 y baja 1 (delantero) o entra 2 y sube 3 (trasero)
+            centro = del ? [H - 1, 1] : [H - 2, -3],
+            lugar = del ? H - 1 : Math.hypot(H - 2, 3),
+            cuarto = (m.cintura / 4) * red(),
+            ap = esPunto() ? 0 : Math.max(0, Math.min(del ? m.anchoPinzaDel : m.anchoPinzaTra, lugar - cuarto)),
+            ancho = cuarto + ap,
+            costado = [del ? H - 1 - ancho : H - 2 - Math.sqrt(Math.max(ancho ** 2 - 9, 0)), 0],
+            // Cintura: en el delantero, una curva apenas hundida; en el trasero, recta
+            cintura = del
+              ? [centro, ...q(centro, [entre(centro[0], costado[0], 0.45), 0.9], costado, 12)]
+              : [centro, costado],
+            base = [2, H + ep / 2],
+            e = del ? -1 : 1,
+            // Bordes de la pierna en la rodilla y en el ruedo
+            chupin = (total) => {
+              const w = Math.min(total / 2 + e, base[1] - base[0]) / 2;
+              return [aplomo - w, aplomo + w];
+            },
+            [kn, ru] = {
+              Recta: [base, base],
+              Ancha: [
+                [-1, base[1] + 2],
+                [-2, base[1] + 4],
+              ],
+              Chupín: [chupin(m.cadera * 0.4 * red()), chupin(m.cadera * 0.33 * red())],
+            }[op.pierna],
+            // Corta una línea que baja a la altura del ruedo
+            hasta = (P) => {
+              const i = P.findIndex((p) => p[1] >= L - 1e-6);
+              const [a, b] = [P[i - 1], P[i]];
+              return [...P.slice(0, i), [a[0] + ((b[0] - a[0]) * (L - a[1])) / (b[1] - a[1]), L]];
+            },
+            afuera = hasta([
+              [0, hd],
+              [0, T],
+              [kn[0], rod],
+              [ru[0], fin],
+            ]),
+            adentro = hasta([
+              tiro,
+              ...q(tiro, [entre(kn[1], tiro[0], 0.22), entre(tiro[1], rod, 0.45)], [kn[1], rod], 14),
+              [ru[1], fin],
+            ]),
+            pinzas = [];
+          if (ap) {
+            // Pinza a la mitad de la cintura, perpendicular a ella
+            const mitad = recorrido(cintura) / 2,
+              en = (d) => {
+                let k = 1;
+                while (k < cintura.length - 1 && d > recorrido([cintura[k - 1], cintura[k]]))
+                  d -= recorrido([cintura[k - 1], cintura[k++]]);
+                return hacia(cintura[k - 1], cintura[k], d);
+              },
+              [a, b] = [en(mitad - ap / 2), en(mitad + ap / 2)],
+              l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+              largo = Math.min(del ? m.largoPinzaDel : m.largoPinzaTra, hd - 3);
+            pinzas.push([
+              a,
+              [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / l) * largo, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / l) * largo],
+              b,
+            ]);
+          }
+          return {
+            n: `Pantalón ${lado}`,
+            c: '2 en espejo',
+            P: [
+              ...cintura,
+              ...q(costado, [0, hd * 0.45], [0, hd], 10),
+              ...afuera.slice(1),
+              ...[...adentro].reverse(),
+              ...q(tiro, [H, tiro[1]], [H, hd], 14),
+            ],
+            f: false,
+            pinzas,
+            // La línea de aplomo es el hilo recto
+            g: [aplomo, T + 3, L - 3],
+            nt: [
+              [0, hd, -1, 0],
+              ...(L > rod + 4
+                ? [
+                    [kn[0], rod, -1, 0],
+                    [kn[1], rod],
+                  ]
+                : []),
+            ],
+            ruedo: adentro.at(-1)[0] - afuera.at(-1)[0],
+            // Para comparar las costuras que se unen
+            tiro: recorrido([centro, [H, hd], ...q([H, hd], [H, tiro[1]], tiro, 14)]),
+          };
+        }
+        const pantalonPiezas = (m, op) => [
+          ...['delantero', 'trasero'].map((l) => pantalonPieza(m, op, l)),
+          pretina({ cintura: m.cintura * red() }, 3),
+        ];
 
         // ---------- Vestido: corpiño y manga de Fragor para tejido plano (cm) ----------
         const anchoAxila = (m) => m.busto / 10 + 1.5;
@@ -3257,36 +3394,7 @@
           if (p === 'falda') return faldaCompleta(m, op);
           if (p === 'remera') return esPunto() ? remeraPiezas(m, op) : remeraPlanaPiezas(m, op);
           if (p === 'vestido') return vestidoPiezas(m, op);
-          // pantalón
-          const h = holgura(),
-            r = [];
-          for (const [lado, ef, ex] of [
-            ['delantero', 1 / 16, 0],
-            ['trasero', 1 / 8, 1],
-          ]) {
-            const e = m.cadera * ef,
-              hq = ((m.cadera + h) / 4) * red() + ex,
-              wq = (m.cintura / 4) * red() + ex * 1.5,
-              T = m.tiro,
-              hd = m.alturaCadera;
-            const L = m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
-              hh = { Recta: 11, Ancha: 15, Chupín: 8.5 }[op.pierna] || 11;
-            const cx = (e + hq) / 2,
-              top = ex ? -3 : 0,
-              cb = ex ? e + 2 : e + 0.5;
-            const P = [
-              [cb, top],
-              [e + wq, 0],
-              ...q([e + wq, 0], [e + hq, hd * 0.4], [e + hq, hd], 8),
-              [cx + hh, L],
-              [cx - hh, L],
-              [0, T],
-              ...q([0, T], [e, T], [e, T * 0.6], 8),
-            ];
-            r.push({ n: `Pantalón ${lado}`, c: '2', P, f: false, g: [cx, T + 4, L - 6], nt: [[e + hq, hd]] });
-          }
-          r.push(pretina(m, 3));
-          return r;
+          return pantalonPiezas(m, op);
         }
 
         // ---------- Dibujo ----------
@@ -3961,11 +4069,12 @@
 
         function dibujoPantalon(m, op, del, { yCin, yCad, cin, cad }) {
           const yT = yCin + m.tiro,
-            fin = yCin + m.largoPantalon - (op.largo === 'Tobillero' ? 7 : 0),
-            w = { Recta: 17.5, Ancha: 24, Chupín: 13.5 }[op.pierna],
-            x1 = { Recta: 2, Ancha: 1.2, Chupín: 3 }[op.pierna],
+            fin = yCin + largoPrenda(),
+            // Medio contorno del ruedo de los moldes, en la misma escala que la cadera
+            w = ['delantero', 'trasero'].reduce((t, l) => t + pantalonPieza(m, op, l).ruedo, 0) * 0.39,
+            x1 = { Recta: 1, Ancha: 0.8, Chupín: 2.4 }[op.pierna],
             x2 = x1 + w,
-            muslo = entre(cad, x2, x2 > cad ? 0.3 : 0.1),
+            muslo = entre(cad, x2, x2 > cad ? 0.12 : 0.1),
             P = [
               [0, yCin],
               [cin, yCin],
@@ -3989,6 +4098,18 @@
                 ],
                 0.2,
                 PUNTADA,
+              ),
+            );
+          const ap = pantalonPieza(m, op, del ? 'delantero' : 'trasero').pinzas.length,
+            xP = cin * 0.52;
+          if (ap)
+            g.push(
+              par(
+                [
+                  [xP, yCin],
+                  [xP + 0.6, yCin + (del ? m.largoPinzaDel : m.largoPinzaTra)],
+                ],
+                0.3,
               ),
             );
           if (del)
@@ -4027,7 +4148,7 @@
                 ),
               );
             }
-          else if (S.prenda === 'pantalon' && del)
+          else if (esPantalon() && del)
             g.push(
               linea(
                 [
@@ -4043,7 +4164,7 @@
 
         function vistaPrenda(m, op, del) {
           const E = ejes(m);
-          if (S.prenda === 'pantalon') {
+          if (esPantalon()) {
             const p = dibujoPantalon(m, op, del, E);
             return { ...p, svg: p.svg + dibujoPretina(del, E), arriba: E.yCin - 5 };
           }
@@ -4367,26 +4488,42 @@
         }
 
         // ---------- Instrucciones ----------
-        const PASOS = {
-          pantalon: [
-            'Cosé las pinzas traseras y armá los bolsillos, si lleva.',
-            'Uní delantero y trasero de cada pierna por el costado, haciendo coincidir los piquetes de cadera.',
-            'Cerrá la entrepierna de cada pierna.',
-            'Meté una pierna dentro de la otra (derecho con derecho) y cosé el tiro completo, reforzando la curva.',
-            'Colocá el cierre en el delantero.',
-            'Uní la pretina, doblala y terminala por el revés.',
-            'Probá el largo y hacé los ruedos.',
-          ],
-        };
-        // En tela de punto no hay pinzas: se sacan esos pasos y menciones
-        const sinPinzas = (pasos) =>
-          pasos
-            .filter((p) => !/^(Marcá y cosé|Cosé) las pinzas (de|del)/.test(p))
-            .map((p) =>
-              p
-                .replace('Cosé las pinzas traseras y armá', 'Armá')
-                .replace('haciendo coincidir costuras y pinzas', 'haciendo coincidir las costuras'),
+        function pasosPantalon() {
+          const pinzas = pantalonPiezas(S.m, S.op)
+            .filter((p) => p.pinzas?.length)
+            .map((p) => p.n.split(' ')[1]);
+          return [
+            ...(pinzas.length
+              ? [`Marcá y cosé las pinzas de cintura (${pinzas.join(' y ')}). Planchalas hacia el centro.`]
+              : []),
+            'Uní los dos delanteros por el tiro, desde donde termina el cierre hasta 2 cm antes de la entrepierna.',
+            'Colocá un cierre común de 15 a 18 cm en el centro del delantero, desde la cintura.',
+            'Uní cada delantero con su trasero por el costado, haciendo coincidir los piquetes de cadera y de rodilla.',
+            'Cerrá la entrepierna de cada pierna, haciendo coincidir los piquetes de rodilla. La curva del trasero se estira apenas para que llegue al delantero.',
+            'Meté una pierna dentro de la otra, derecho con derecho, y cosé el tiro que falta: desde el cierre, por la entrepierna, hasta la cintura de atrás. Pasá una segunda costura en la curva para reforzarla.',
+            `Uní la pretina a la cintura${pinzas.length ? ', haciendo coincidir costuras y pinzas' : ''}. Doblala, terminala por el revés y cerrala con un botón o un gancho.`,
+            'Probátelo con los zapatos que vas a usar, marcá el largo y hacé los ruedos.',
+          ];
+        }
+        function consejosPantalon() {
+          const c = [],
+            [d, t] = ['delantero', 'trasero'].map((l) => pantalonPieza(S.m, S.op, l)),
+            ruedo = d.ruedo + t.ruedo;
+          if (esPunto())
+            c.push(
+              'Fragor pide tela plana y sin elasticidad para este pantalón. En tela de punto, probalo antes en una tela parecida.',
+              'Podés reemplazar el cierre por un elástico en la cintura.',
             );
+          c.push(
+            'El tiro es lo que más cambia de una persona a otra: hacé una prueba en tela barata y sentate con ella puesta. Si tira al sentarte, bajá la curva de a 1 cm.',
+            `Cada pierna terminada mide ${fmt(ruedo)} cm de contorno en el ruedo.${S.op.pierna === 'Chupín' ? ' Medite el talón y el empeine: si no pasa, dejá una abertura en el costado.' : ''}`,
+          );
+          if (S.op.pierna !== 'Recta')
+            c.push(
+              `Fragor explica la pierna recta. La ${S.op.pierna === 'Ancha' ? 'ancha' : 'chupín'} es una adaptación de Hilván sobre ese molde.`,
+            );
+          return c;
+        }
         // Los pasos de la falda dependen de sus opciones
         function pasosFalda() {
           const { tajo, bolsillos: bol } = S.op,
@@ -5009,15 +5146,12 @@
                   : pasosRemeraPlana()
                 : esVestido()
                   ? pasosVestido()
-                  : esPunto()
-                    ? sinPinzas(PASOS[S.prenda])
-                    : PASOS[S.prenda];
+                  : pasosPantalon();
           $('#orden').innerHTML = pasos.map((s) => `<li>${esc(s)}</li>`).join('');
           const c = [t.no];
           if (t.t === 'punto' && S.prenda === 'falda' && !conElastico())
             c.push('Con tela de punto, la cintura "Con elástico" es más fácil de coser que el cierre.');
-          if (t.t === 'punto' && S.prenda === 'pantalon')
-            c.push('Con tela de punto podés reemplazar el cierre por un elástico en la cintura.');
+          if (esPantalon()) c.push(...consejosPantalon());
           if (esRemera()) c.push(...(esPunto() ? consejosRemera() : consejosRemeraPlana()));
           if (esVestido()) c.push(...consejosVestido());
           if (llevaFalda()) c.push(...consejosFalda());
