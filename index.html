@@ -522,6 +522,31 @@
                 border-top: 1px solid var(--line);
                 background: var(--soft);
               }
+              #puesto {
+                margin-bottom: 20px;
+              }
+              #prendaDibujo {
+                display: block;
+                width: 100%;
+                height: auto;
+                max-height: 620px;
+                padding: 16px;
+              }
+              .nota-dibujo {
+                margin: 0;
+                padding: 0 16px 14px;
+                font-size: 14px;
+                color: var(--muted);
+              }
+              .chip i {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                margin-right: 6px;
+                border: 1px solid var(--ink);
+                border-radius: 50%;
+                vertical-align: -1px;
+              }
               .chip {
                 font-size: 13px;
                 border: 1px solid var(--line);
@@ -530,6 +555,14 @@
                 padding: 4px 10px;
               }
             </style>
+            <div class="card stage" id="puesto" hidden>
+              <div class="stagehead"><h2>Así queda</h2></div>
+              <svg id="prendaDibujo" role="img"></svg>
+              <p class="nota-dibujo">
+                Cada color es una pieza, el mismo que en el molde de abajo. Las proporciones salen de tus medidas; el
+                vuelo de la falda es aproximado.
+              </p>
+            </div>
             <div class="card stage">
               <div class="stagehead">
                 <h2 id="titulo">Molde</h2>
@@ -3159,7 +3192,420 @@
         }
 
         // ---------- Dibujo ----------
+        // ---------- Dibujo técnico de la prenda armada, de frente y de espalda (cm) ----------
+        // Color de cada pieza, igual en el dibujo y en el molde
+        const TONOS = [
+          [/^Corpiño delantero/, '#f8cfdd'],
+          [/^Corpiño trasero/, '#cddaf5'],
+          [/^Manga/, '#fce3ae'],
+          [/^Falda delantera/, '#cdebd6'],
+          [/^Falda trasera/, '#e4d4f1'],
+          [/^Gajo/, '#cdebd6'],
+          [/^(Tira|Vista)/, '#fbd3bb'],
+        ];
+        const tono = (n) => (esVestido() ? TONOS.find(([re]) => re.test(n))?.[1] : undefined);
+        // Medio ancho que ocupa un contorno en la prenda dibujada
+        const visto = (contorno) => contorno * 0.195;
+        // Contorno de la falda a d cm de la cintura
+        function contornoFalda(m, d) {
+          const L = largoPrenda(),
+            hd = m.alturaCadera,
+            base = m.cadera + holgura(),
+            vuelo = Math.max(0, (d - hd) / (L - hd));
+          if (esPlato() || esSector())
+            return (((SECTOR[S.op.forma] || 180) * Math.PI) / 180) * ((esPlato() ? radioPlato(m) : radioSector(m)) + d);
+          if (esFruncida()) return vueltaFruncida(m);
+          if (gajos()) return base + gajos() * 2 * VUELO_GAJO * vuelo;
+          return base + 4 * FORMA_FALDA[S.op.forma].d * vuelo;
+        }
+        function vistaTecnica(m, op, del) {
+          const punto = esPunto(),
+            sin = sinMangas(),
+            tira = tirante(),
+            descubierto = op.escote === 'Hombros descubiertos',
+            halter = op.escote === 'Halter',
+            pts = (P) => P.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' '),
+            espejo = (P) => P.map(([x, y]) => [-x, y]),
+            entera = (P) => [...P, ...espejo(P).reverse()],
+            forma = (P, color, w = 0.5) =>
+              `<polygon points="${pts(P)}" fill="${color}" stroke="var(--ink)" stroke-width="${w}" stroke-linejoin="round"/>`,
+            linea = (P, w = 0.3, extra = '') =>
+              `<polyline points="${pts(P)}" fill="none" stroke="var(--ink)" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`,
+            par = (P, ...a) => linea(P, ...a) + linea(espejo(P), ...a),
+            // Pespunte: línea de puntadas a d cm del borde
+            pespunte = (P, d) => {
+              const Q = P.map((p, i) => {
+                const [a, b] = [P[Math.max(i - 1, 0)], P[Math.min(i + 1, P.length - 1)]],
+                  l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+                return [p[0] - ((b[1] - a[1]) / l) * d, p[1] + ((b[0] - a[0]) / l) * d];
+              });
+              return linea(Q, 0.22, 'stroke-dasharray="0.9 0.6"');
+            },
+            // Pliegue: trazo que se afina hacia arriba
+            pliegue = ([x1, y1], [x2, y2], panza = 0) => {
+              const mx = (x1 + x2) / 2 + panza,
+                my = (y1 + y2) / 2;
+              return `<path d="M${x1} ${y1}Q${mx} ${my} ${x2 - 0.22} ${y2}L${x2 + 0.22} ${y2}Q${mx + 0.15} ${my} ${x1} ${y1}Z" fill="var(--ink)"/>`;
+            },
+            g = [];
+          const yCin = m.talle,
+            hd = m.alturaCadera,
+            yCad = yCin + hd,
+            yAx = punto ? m.alturaAxila : yCin - m.talle / 2,
+            nw = 7,
+            T = [nw + m.largoHombro * 0.94, 4.5],
+            A = [visto(m.busto) + 0.5, yAx],
+            cin = visto(m.cintura),
+            cad = visto(m.cadera),
+            enHombro = (x) => [x, (4.5 * (x - nw)) / (T[0] - nw)];
+
+          // Contorno de arriba de media prenda, del centro a la axila. n: cuántos puntos son del escote
+          function arriba(frente) {
+            const real = punto
+                ? arribaRemera(m, op, frente ? 'delantero' : 'trasero')
+                : corpinoPlano(m, op, frente ? 'delantero' : 'trasero'),
+              h = (real.esc[0]?.[1] ?? yAx) + (!frente && !punto ? 2 : 0),
+              sisa = (p) => q(p, [Math.min(p[0], A[0]) - 2.4, yAx * 0.86], A, 12);
+            if (descubierto && sin) return { P: [[0, yAx - 4], ...q([0, yAx - 4], [A[0] * 0.6, yAx - 4], A, 10)] };
+            if (descubierto)
+              return {
+                P: [[0, yAx - 5], [T[0] - 1.5, yAx - 5], ...q([T[0] - 1.5, yAx - 5], [T[0] - 2, yAx - 1], A, 8)],
+                n: 2,
+              };
+            if (halter)
+              return frente
+                ? { P: [[0, 8], ...q([0, 8], [5, 8], [6.2, 3], 10), ...q([6.2, 3], [8.5, yAx - 3], A, 12)], n: 11 }
+                : { P: [[0, yAx], A] };
+            let a = [nw, 0],
+              b = T;
+            if (tira) {
+              const c = nw + m.largoHombro * 0.45;
+              [a, b] = tira.fino
+                ? [-1, 1].map((e) => [c + (e * tira.ancho) / 2, yAx - (frente ? 10 : 5)])
+                : [enHombro(c - tira.ancho / 2), enHombro(c + tira.ancho / 2)];
+            } else if (punto && sin) [a, b] = [enHombro(nw + 3), enHombro(nw + 7)];
+            if (op.escote === 'Cuadrado' && !tira) a = enHombro(nw + 1.8);
+            const cuello =
+              op.escote === 'Cuadrado'
+                ? [[0, h], [a[0], h], a]
+                : op.escote === 'En V' && frente
+                  ? [[0, h], a]
+                  : [[0, h], ...q([0, h], [a[0] * (tira ? 0.85 : 1), h], a, 12)];
+            return {
+              P: [...cuello, ...(b === a ? [] : [b]), ...sisa(b)],
+              n: cuello.length,
+              punta: [(a[0] + b[0]) / 2, a[1]],
+            };
+          }
+          const [mio, otro] = [arriba(del), arriba(!del)],
+            [cMio, cOtro] = del ? ['Corpiño delantero', 'Corpiño trasero'] : ['Corpiño trasero', 'Corpiño delantero'],
+            cFalda = gajos() ? tono('Gajo') : tono(del ? 'Falda delantera' : 'Falda trasera'),
+            tiraColor = tono('Tirante');
+
+          // ----- Lo que se ve por dentro: la otra cara del escote -----
+          const otroAlto = otro.P[0][1] < mio.P[0][1] || (tira?.fino && !del);
+          if (otroAlto) {
+            g.push(forma(entera([...otro.P, [A[0] - 0.6, yAx + 6]]), tono(cOtro), 0.35));
+            g.push(`<polygon points="${pts(entera([...otro.P, [A[0] - 0.6, yAx + 6]]))}" fill="#000" opacity="0.13"/>`);
+          }
+          if (tira?.fino)
+            for (const e of [1, -1])
+              g.push(
+                forma(
+                  [
+                    [mio.punta[0] - tira.ancho / 2, mio.punta[1] + 0.6],
+                    [mio.punta[0] - tira.ancho / 2, 1.2],
+                    [mio.punta[0] + tira.ancho / 2, 1.2],
+                    [mio.punta[0] + tira.ancho / 2, mio.punta[1] + 0.6],
+                  ].map(([x, y]) => [e * x, y]),
+                  tiraColor,
+                  0.35,
+                ),
+              );
+          if (halter)
+            g.push(
+              del
+                ? [1, -1]
+                    .map((e) =>
+                      forma(
+                        [
+                          [5.3, 6],
+                          [6.6, 3.4],
+                          [5.6, -5],
+                          [0, -7],
+                          [0, -5],
+                          [3.9, -3.6],
+                        ].map(([x, y]) => [e * x, y]),
+                        tiraColor,
+                        0.35,
+                      ),
+                    )
+                    .join('')
+                : forma(
+                    entera([
+                      [0, -7],
+                      [5.6, -5],
+                      [6.6, 3.4],
+                      [5.3, 4],
+                      [4.2, -3.2],
+                      [0, -5],
+                    ]),
+                    tiraColor,
+                    0.35,
+                  ) + '<circle cx="0" cy="-6" r="0.6" fill="var(--ink)"/>',
+            );
+
+          // ----- Mangas -----
+          if (!sin) {
+            const w = punto ? m.alturaAxila - 1.5 : anchoAxila(m) * 1.5 + S.holgura,
+              copa = copaManga(),
+              total = largoDeManga(m, op, copa),
+              boca = w + (m.puno / 2 - w) * Math.min((total - copa) / (m.largoManga - copa), 1),
+              u = [Math.sin(0.42), Math.cos(0.42)],
+              n = [u[1], -u[0]],
+              en = (d, a) => [T[0] + 0.2 + u[0] * d - n[0] * a, T[1] + u[1] * d - n[1] * a],
+              desde = descubierto ? (yAx - 5 - T[1]) / u[1] : 0,
+              inicio = descubierto ? en(desde, 0) : T,
+              P = [
+                ...(descubierto ? [[T[0] - 1.5, yAx - 5]] : []),
+                inicio,
+                ...q(inicio, en(desde + 3, -1), en(desde + 8, -0.2), 6),
+                en(total, 0),
+                en(total, boca * 0.86),
+                [A[0], A[1] + 0.6],
+                [A[0] - 3, yAx - 4],
+              ];
+            for (const e of [1, -1]) {
+              const E = (X) => X.map(([x, y]) => [e * x, y]);
+              g.push(forma(E(P), tono('Manga')));
+              g.push(
+                linea(E([en(total - 2, 0), en(total - 2, boca * 0.86 + 0.15)]), 0.22, 'stroke-dasharray="0.9 0.6"'),
+              );
+              // Arruga que sale de la axila
+              const [x1, y1] = [A[0] + 0.6, yAx + 0.4],
+                [x2, y2] = en(Math.min(total * 0.55, 14), w * 0.42);
+              g.push(pliegue([e * x1, y1], [e * x2, y2], e * 0.8));
+              if (total > 40) g.push(pliegue(E([en(alCodo(m), 0.4)])[0], E([en(alCodo(m) + 2, w * 0.4)])[0]));
+            }
+            if (descubierto)
+              for (let i = 0; i < 4; i++) {
+                const x = entre(T[0] - 1.5, inicio[0], (i + 0.5) / 4);
+                g.push(
+                  par(
+                    [
+                      [x, yAx - 4.8],
+                      [x, yAx - 2.8],
+                    ],
+                    0.22,
+                  ),
+                );
+              }
+          }
+
+          // ----- Falda -----
+          const L = largoPrenda(),
+            yRu = yCin + L,
+            sobra = contornoFalda(m, L) - m.cadera,
+            ancho = (d) => {
+              const v = contornoFalda(m, d) - m.cadera;
+              return cad + (v > 0 ? v * 0.115 : v * 0.195);
+            },
+            xCad = Math.max(ancho(hd), cad),
+            xRu = ancho(L) + (esFruncida() ? 3 : 0),
+            sube = Math.min(xRu * 0.08, 3.2),
+            n = esFruncida() ? 9 : sobra > 30 ? Math.min(9, Math.max(5, Math.round(sobra / 16))) : 0,
+            enRuedo = (f) => [xRu * f, yRu - sube * f * f + (n ? 0.85 * Math.cos(f * n * Math.PI) : 0)],
+            costado = [
+              [cin, yCin],
+              ...(esFruncida()
+                ? q([cin, yCin], [xCad + 1, yCin + 1.5], [xCad + 1, yCad], 12)
+                : n
+                  ? q([cin, yCin], [(cin + xCad) / 2 + 0.6, yCin + hd * 0.45], [xCad, yCad], 12)
+                  : q([cin, yCin], [xCad + 0.2, yCin + hd * 0.4], [xCad, yCad], 12)),
+            ],
+            ruedo = Array.from({ length: 61 }, (_, i) => enRuedo(1 - i / 60)),
+            // Punto del costado a una altura
+            enCostado = (y) => [xCad + ((xRu - xCad) * (y - yCad)) / (enRuedo(1)[1] - yCad), y];
+          g.push(forma(entera([...costado, ...ruedo]), cFalda));
+          // Pliegues: suben desde las ondas del ruedo, unos más altos que otros
+          for (let i = 1; i < n; i++) {
+            const f = i / n,
+              [x, y] = enRuedo(f),
+              t = i % 2 ? 0.28 : 0.62,
+              yA = yCin + (y - yCin) * t,
+              xA = (cin + (xRu - cin) * t) * f;
+            g.push(pliegue([xA, yA], [x, y], -f * 0.8), pliegue([-xA, yA], [-x, y], f * 0.8));
+          }
+          if (n && !gajos()) g.push(pliegue([0, yCin + L * 0.5], enRuedo(0)));
+          if (esFruncida())
+            for (let i = 0; i <= 11; i++) {
+              const f = (i + 0.3) / 12,
+                largo = 4 + ((i * 7) % 5) * 1.3;
+              g.push(
+                pliegue([cin * f + (xCad - cin) * f * 0.35, yCin + largo], [cin * f, yCin + 0.2]),
+                pliegue([-cin * f - (xCad - cin) * f * 0.35, yCin + largo], [-cin * f, yCin + 0.2]),
+              );
+            }
+          if (gajos())
+            for (const f of gajos() === 6 ? [0, 0.8] : [0, 0.62])
+              g.push(par([[cin * f, yCin], [xCad * f, yCad], enRuedo(f)], 0.4));
+          g.push(
+            linea(
+              [-1, 1].flatMap((e) =>
+                e < 0 ? ruedo.map(([x, y]) => [-x, y - 2]) : [...ruedo].reverse().map(([x, y]) => [x, y - 2]),
+              ),
+              0.22,
+              'stroke-dasharray="0.9 0.6"',
+            ),
+          );
+          if (tajoListo()) {
+            const y0 = yRu - S.largoTajo,
+              abre = Math.min(4, S.largoTajo * 0.16),
+              // Se borra la tela y se marcan solo los bordes del tajo
+              hueco = (P, bordes) =>
+                `<polygon points="${pts(P)}" fill="var(--bg)"/>${bordes.map((l) => linea(l, 0.5)).join('')}`;
+            if (op.tajo === (del ? 'Adelante al centro' : 'Atrás al centro')) {
+              const [a, b] = [-1, 1].map((e) => [(e * abre) / 2, yRu + (n ? 0.8 : 0)]);
+              g.push(
+                hueco(
+                  [[0, y0], a, [a[0], yRu + 2], [b[0], yRu + 2], b],
+                  [
+                    [[0, y0], a],
+                    [[0, y0], b],
+                  ],
+                ),
+              );
+            } else if (op.tajo === 'Al costado')
+              for (const e of gajos() ? [del ? 1 : -1] : [1, -1]) {
+                const E = (P) => P.map(([x, y]) => [e * x, y]),
+                  [bx, by] = enRuedo(1),
+                  alto = enCostado(y0),
+                  borde = enRuedo(1 - abre / xRu);
+                g.push(
+                  hueco(E([alto, [alto[0] + 2, y0], [bx + 3, by], [bx + 3, by + 3], [borde[0], by + 3], borde]), [
+                    E([alto, borde]),
+                  ]),
+                );
+              }
+          }
+
+          // ----- Corpiño -----
+          g.push(forma(entera([...mio.P, [cin, yCin]]), tono(cMio)));
+          if (descubierto) {
+            // Frunces del elástico, siguiendo el borde
+            const x = sin ? A[0] : T[0] - 1.5;
+            for (let i = 0; i <= 9; i++) {
+              const xi = (x * (i + 0.4)) / 10,
+                k = Math.max(
+                  1,
+                  mio.P.findIndex((p) => p[0] >= xi),
+                ),
+                [a, b] = [mio.P[k - 1], mio.P[k]],
+                y = a[1] + ((b[1] - a[1]) * (xi - a[0])) / (b[0] - a[0] || 1);
+              g.push(
+                par(
+                  [
+                    [xi, y + 0.3],
+                    [xi, y + 2.2],
+                  ],
+                  0.22,
+                ),
+              );
+            }
+          } else if (mio.n) {
+            const e = mio.P.slice(0, mio.n);
+            g.push(pespunte(e, 0.9), pespunte(espejo(e).reverse(), 0.9));
+          }
+          // Pinzas, costura del centro y cierre
+          if (!punto) {
+            const x = (m.sepBusto / 2) * 0.95,
+              yBusto = yCin - (m.talleDel - m.altBusto),
+              bajo = descubierto || halter || !!tira;
+            if (del) {
+              if (m.busto > m.cintura || bajo)
+                g.push(
+                  par(
+                    [
+                      [x, yCin],
+                      [x, yBusto + (bajo ? 2.5 : 5)],
+                    ],
+                    0.35,
+                  ),
+                );
+              if (!bajo && m.busto - m.torax >= 0.5)
+                g.push(par([enHombro(nw + (m.largoHombro / 3 + 1) * 0.94), [x, yBusto]], 0.35));
+            } else {
+              if (m.busto > m.cintura)
+                g.push(
+                  par(
+                    [
+                      [x, yCin],
+                      [x, yAx + (bajo ? 4 : 0)],
+                    ],
+                    0.35,
+                  ),
+                );
+              const yC = mio.P[0][1],
+                fin = tajoListo() && op.tajo === 'Atrás al centro' ? yRu - S.largoTajo : enRuedo(0)[1];
+              // Cierre: dientes hasta 3 cm antes de la cadera; abajo sigue la costura
+              g.push(
+                linea(
+                  [
+                    [0, yC],
+                    [0, fin],
+                  ],
+                  0.35,
+                ),
+                linea(
+                  [
+                    [0, yC + 0.5],
+                    [0, yCad - 3],
+                  ],
+                  1,
+                  'stroke-dasharray="0.25 0.55" stroke-linecap="butt"',
+                ),
+                `<rect x="-0.6" y="${yC + 0.4}" width="1.2" height="2.2" rx="0.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="0.3"/>`,
+              );
+            }
+            const ap = anchoPinza(m, del ? 'delantera' : 'trasera');
+            if (ap)
+              g.push(
+                par(
+                  [
+                    [x, yCin],
+                    [x + 0.5, yCin + (del ? m.largoPinzaDel : m.largoPinzaTra)],
+                  ],
+                  0.35,
+                ),
+              );
+          }
+          return {
+            svg: g.join(''),
+            ancho: Math.max(xRu, sin ? 0 : T[0] + 0.45 * largoDeManga(m, op, copaManga()) * 0.92 + 1, A[0]) + 4,
+            alto: yRu + 3,
+          };
+        }
+        const entre = (a, b, t) => a + (b - a) * t;
+        const alCodo = (m) => m.largoManga * 0.52;
+        function dibujarPrenda() {
+          $('#puesto').hidden = !esVestido();
+          if (!esVestido()) return;
+          const { m, op } = S,
+            [a, b] = [true, false].map((del) => vistaTecnica(m, op, del)),
+            w = a.ancho,
+            svg = $('#prendaDibujo'),
+            nombre = (x, t) =>
+              `<text x="${x}" y="${a.alto + 6}" font-size="4" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${t}</text>`;
+          svg.setAttribute('viewBox', `${(-w).toFixed(1)} -9 ${(4 * w).toFixed(1)} ${(a.alto + 18).toFixed(1)}`);
+          svg.setAttribute(
+            'aria-label',
+            `Dibujo del vestido, de frente y de espalda. Escote: ${op.escote}. ${op.manga}. Falda: ${op.forma}, de ${fmt(largoPrenda())} cm desde la cintura.`,
+          );
+          svg.innerHTML = `${a.svg}<g transform="translate(${(2 * w).toFixed(1)} 0)">${b.svg}</g>${nombre(0, 'Adelante')}${nombre(2 * w, 'Espalda')}`;
+        }
+
         function dibujar() {
+          dibujarPrenda();
           const piezas = trazar();
           if (!piezas.length) {
             const svg = $('#svg');
@@ -3214,7 +3660,7 @@
               `<polygon points="${T(al, pz)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`,
             );
             g.push(
-              `<polygon points="${T(pz.P, pz)}" fill="color-mix(in srgb,var(--acc) 5%,transparent)" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
+              `<polygon points="${T(pz.P, pz)}" fill="${tono(pz.n) || 'color-mix(in srgb,var(--acc) 5%,transparent)'}" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
             );
             if (pz.f) {
               const a = pz.P[pz.P.length - 1],
@@ -3322,7 +3768,10 @@
           svg.innerHTML = g.join('');
           ubicarNombres(svg, fs, piezas);
           $('#piezas').innerHTML = piezas
-            .map((p) => `<span class="chip">${esc(p.n)} · cortar ${esc(p.c)}</span>`)
+            .map(
+              (p) =>
+                `<span class="chip">${tono(p.n) ? `<i style="background:${tono(p.n)}"></i>` : ''}${esc(p.n)} · cortar ${esc(p.c)}</span>`,
+            )
             .join('');
           $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
         }
