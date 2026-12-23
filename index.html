@@ -1680,6 +1680,8 @@
           'Grueso (2 cm o más)': [4, 2, 8],
           'Hombro completo': null,
         };
+        const PINZAS = ['Hombro', 'Costado', 'Sisa', 'Escote', 'Solo cintura', 'Corte princesa'];
+        const PINZAS_ESPALDA = ['Cuello', 'Hombro', 'Solo cintura', 'Sin pinzas', 'Corte princesa'];
         const PRENDAS = {
           falda: {
             n: 'Falda',
@@ -1725,8 +1727,8 @@
               largoManga: ['Corta', 'Tres cuartos', 'Larga'],
               tirante: Object.keys(TIRANTES),
               largo: ['Crop top', 'Corta', 'A la cadera', 'Remerón'],
-              pinza: ['Hombro', 'Costado', 'Sisa', 'Escote', 'Solo cintura', 'Corte princesa'],
-              pinzaEspalda: ['Cuello', 'Hombro', 'Solo cintura', 'Sin pinzas', 'Corte princesa'],
+              pinza: PINZAS,
+              pinzaEspalda: PINZAS_ESPALDA,
               tajo: ['Sin tajo', 'Atrás al centro', 'Al costado'],
             },
           },
@@ -1757,6 +1759,8 @@
               manga: ['Con mangas', 'Sin mangas'],
               largoManga: ['Corta', 'Tres cuartos', 'Larga'],
               tirante: Object.keys(TIRANTES),
+              pinza: PINZAS,
+              pinzaEspalda: PINZAS_ESPALDA,
               forma: FORMAS,
               largo: ['Mini', 'Rodilla', 'Midi', 'Larga'],
               tajo: ['Sin tajo', 'Adelante al centro', 'Atrás al centro', 'Al costado'],
@@ -1811,16 +1815,20 @@
 
         // La falda plato y la de gajos no tienen costura al centro: el tajo solo puede ir al costado
         const GAJOS = { '6 gajos': 6, '8 gajos': 8 };
-        // Pinzas de la remera: solo en tela plana. Sin hombro no hay de dónde sacar algunas
+        // Pinzas de la remera y del vestido: solo en tela plana. Sin hombro no hay de dónde sacar algunas
         const SIN_HOMBRO = ['Hombros descubiertos', 'Halter'];
-        function pinzasDe(sel) {
-          if (S.prenda !== 'remera' || esPunto()) return { pinza: undefined, pinzaEspalda: undefined };
+        function pinzasDe(prenda, sel) {
+          if (S.prenda !== prenda || esPunto()) return { pinza: undefined, pinzaEspalda: undefined };
           const { pinza, pinzaEspalda } = PRENDAS.remera.op,
             sinHombro = SIN_HOMBRO.includes(sel?.escote) || (sel?.manga === 'Sin mangas' && !!TIRANTES[sel?.tirante]),
             // Sin entallar, la espalda no lleva pinza de cintura
-            abajo = sel?.calce === 'Entallada' ? 'Solo cintura' : 'Sin pinzas';
+            abajo = prenda === 'vestido' || sel?.calce === 'Entallada' ? 'Solo cintura' : 'Sin pinzas';
           return {
-            pinza: sinHombro ? ['Costado', 'Solo cintura'] : pinza,
+            pinza: !sinHombro
+              ? pinza
+              : prenda === 'vestido'
+                ? ['Solo cintura', 'Costado']
+                : ['Costado', 'Solo cintura'],
             pinzaEspalda: sinHombro
               ? [abajo]
               : pinzaEspalda.filter((p) => !['Solo cintura', 'Sin pinzas'].includes(p) || p === abajo),
@@ -1832,7 +1840,7 @@
           const halter = prenda in { remera: 1, vestido: 1 } && sel?.escote === 'Halter',
             // En el vestido, la plato se corta al doblez y sí tiene centro
             sinCentro = op.forma && ((prenda === 'falda' && sel?.forma === 'Plato') || GAJOS[sel?.forma]);
-          if (prenda === 'remera') op = { ...op, ...pinzasDe(sel) };
+          if (prenda in { remera: 1, vestido: 1 }) op = { ...op, ...pinzasDe(prenda, sel) };
           const sin = halter || sel?.manga === 'Sin mangas',
             // El hombro completo, sin mangas, solo se hace en tela plana
             tirantes = op.tirante?.filter(
@@ -1855,6 +1863,8 @@
           vestidolargo: 'Largo de falda',
           vestidolargoManga: 'Largo de manga',
           vestidotirante: 'Tirantes',
+          vestidopinza: 'Pinza de busto',
+          vestidopinzaEspalda: 'Pinza de espalda',
           remeralargo: 'Largo de remera',
           remeralargoManga: 'Largo de manga',
           remeratirante: 'Tirantes',
@@ -3744,14 +3754,17 @@
             // El costado es otra pieza: va de la mitad del hombro a la sisa y por el costado hasta el ruedo
             const h = enHombro(nw + m.largoHombro * 0.47),
               yM = del ? yBusto : yAx + 2,
-              xR = xFin * 0.5,
+              // En el vestido termina donde empieza la pinza de la falda
+              xR = remera ? xFin * 0.5 : xPinza,
               corte = [
                 h,
                 ...q(h, [xPinza + (del ? 2.4 : 1.8), entre(h[1], yM, 0.55)], [xPinza, yM], 10),
                 ...q(
                   [xPinza, yM],
-                  [xPinza - (entallada ? 1.4 : 0), Math.min(yCin, yFin)],
-                  [Math.max(xR, xPinza - 0.6), yFin],
+                  remera
+                    ? [xPinza - (entallada ? 1.4 : 0), Math.min(yCin, yFin)]
+                    : [xPinza - 0.7, entre(yM, yFin, 0.55)],
+                  [remera ? Math.max(xR, xPinza - 0.6) : xR, yFin],
                   12,
                 ),
               ],
@@ -4409,7 +4422,7 @@
           );
           return r;
         }
-        // Pasos de las pinzas o cortes de la remera en tela plana
+        // Pasos de las pinzas o cortes de la remera y del corpiño del vestido, en tela plana
         function pasosPinzas() {
           const { pinza, pinzaEspalda, calce } = S.op,
             r = [],
@@ -4418,29 +4431,29 @@
               Costado: 'de costado',
               Sisa: 'de sisa',
               Escote: 'de escote',
-              'Solo cintura': 'de busto, que va del ruedo hacia arriba',
+              'Solo cintura': esVestido() ? 'de cintura' : 'de busto, que va del ruedo hacia arriba',
             }[pinza],
             espalda = { Cuello: 'de cuello', Hombro: 'de hombro' }[pinzaEspalda],
-            cintura = calce === 'Entallada';
+            cintura = esVestido() || calce === 'Entallada';
           for (const [l, k] of [
             ['delantero', pinza],
             ['trasero', pinzaEspalda],
           ])
             if (k === 'Corte princesa')
               r.push(
-                `Uní el centro del ${l} con sus costados, derecho con derecho y haciendo coincidir los piquetes${l === 'delantero' ? ' del busto' : ''}. Hacé cortes chicos en el margen de la curva para que se acomode, y planchá las costuras abiertas.`,
+                `Uní el centro del ${esVestido() ? 'corpiño ' : ''}${l} con sus costados, derecho con derecho y haciendo coincidir los piquetes${l === 'delantero' ? ' del busto' : ''}. Hacé cortes chicos en el margen de la curva para que se acomode, y planchá las costuras abiertas.`,
               );
           const del = pinza === 'Corte princesa' ? [] : [busto, cintura && pinza !== 'Solo cintura' && 'de cintura'],
             tra = pinzaEspalda === 'Corte princesa' ? [] : [espalda, cintura && 'de cintura'],
             lista = [
-              ['del delantero', del.filter(Boolean)],
+              [`del ${esVestido() ? 'corpiño ' : ''}delantero`, del.filter(Boolean)],
               ['del trasero', tra.filter(Boolean)],
             ].filter(([, v]) => v.length);
           if (lista.length)
             r.push(
               `Marcá y cosé las pinzas ${lista.map(([d, v]) => `${d} (${v.join(' y ')})`).join(' y ')}, desde el borde hacia la punta. ${pinza === 'Costado' ? 'Planchá la de costado hacia abajo y las verticales hacia el centro.' : 'Planchalas hacia el centro.'}`,
             );
-          if (cintura && lista.length && largoPrenda() - S.m.talleDel >= 12)
+          if (esRemera() && cintura && lista.length && largoPrenda() - S.m.talleDel >= 12)
             r.push('Las de cintura que tienen dos puntas se cosen desde el medio hacia cada una.');
           return r;
         }
@@ -4572,10 +4585,7 @@
             vista =
               'Planchá la vista del tajo hacia adentro, de los dos lados, y pespunteala o cosela a mano por el revés.',
             r = [];
-          if (!punto)
-            r.push(
-              'Marcá y cosé las pinzas del corpiño, desde el borde hacia la punta. Planchá las verticales hacia el centro.',
-            );
+          if (!punto) r.push(...pasosPinzas());
           // Corpiño
           const mangas = 'Pegá cada manga por la sisa, con el lado "Delantero" hacia el frente';
           if (hombrosAfuera && !sin)
@@ -4637,7 +4647,7 @@
           // Falda
           if (pinzas.length)
             r.push(
-              `Marcá y cosé las pinzas de la falda ${pinzas.join(' y ')}. Tienen que quedar en línea con las del corpiño.`,
+              `Marcá y cosé las pinzas de la falda ${pinzas.join(' y ')}. Tienen que quedar en línea con ${[S.op.pinza, S.op.pinzaEspalda].includes('Corte princesa') ? 'las costuras y pinzas' : 'las'} del corpiño.`,
             );
           if (gajos())
             r.push(
@@ -4678,7 +4688,7 @@
           return P.at(-1)[1] - P[0][1];
         };
         function consejosVestido() {
-          const { escote } = S.op,
+          const { escote, pinza, pinzaEspalda } = S.op,
             c = [],
             hombrosAfuera = escote === 'Hombros descubiertos';
           if (esPunto()) {
@@ -4691,17 +4701,22 @@
                 `El escote terminado mide ${fmt(largoEscote(S.m, S.op))} cm de contorno: fijate que la tela estire lo suficiente para que pase la cabeza.`,
               );
           } else {
-            c.push(
-              'Antes de cortar el margen de cada pinza, doblá el papel como si estuviera cosida: así el borde queda parejo.',
-              'El corpiño es la parte más ajustada: hacé primero solo esa parte en tela barata y probátela.',
-            );
+            if (pinza !== 'Corte princesa' || pinzaEspalda !== 'Corte princesa')
+              c.push(
+                'Antes de cortar el margen de cada pinza, doblá el papel como si estuviera cosida: así el borde queda parejo.',
+              );
+            if (pinza === 'Corte princesa' || pinzaEspalda === 'Corte princesa')
+              c.push(
+                'El corte princesa es el que más se puede ajustar: si te queda grande o chico, corregí esa costura al probarte.',
+              );
+            c.push('El corpiño es la parte más ajustada: hacé primero solo esa parte en tela barata y probátela.');
             if (!hombrosAfuera && !sinMangas() && sobraCopa(S.m, S.op) > 4)
               c.push(
                 'En estas medidas la copa de la manga queda bastante más grande que la sisa. Si al hilvanarla se frunce, bajá apenas la copa antes de cortar la tela definitiva.',
               );
-            if (hombrosAfuera || escote === 'Halter' || tirante())
+            if (pinza === 'Solo cintura')
               c.push(
-                'Como este corpiño no tiene el hombro completo, la pinza de hombro se pasó a la de cintura. Por eso la del delantero es más ancha.',
+                'La pinza de cintura del delantero es más ancha que la de atrás, porque junta la forma del busto y la de la cintura.',
               );
           }
           if (hombrosAfuera && sinMangas())
@@ -4716,6 +4731,8 @@
             hombrosAfuera && 'los hombros descubiertos',
             escote === 'Halter' && 'el escote halter',
             tirante() && (!esPunto() || tirante().ancho !== 4) && 'estos tirantes',
+            pinza && pinza !== 'Hombro' && 'esta ubicación de la pinza de busto',
+            ['Hombro', 'Corte princesa'].includes(pinzaEspalda) && 'la de espalda',
           ].filter(Boolean);
           if (propias.length)
             c.push(`Fragor no explica ${propias.join(' ni ')} en el corpiño: es una adaptación de Hilván.`);
