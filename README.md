@@ -39,6 +39,13 @@ Solo se pueden subir con sesión iniciada. Se preparan en el navegador y se desc
 - "Guardar en Drive" pide aparte el permiso `drive.file`, que solo alcanza a lo que crea Hilván. La primera vez crea la carpeta "Prendas" en Mi unidad; después se puede mover a otra carpeta. Hilván no puede usar una carpeta "Prendas" creada a mano.
 - Hace falta activar Google Drive API en el proyecto "Hilvan" de Google Cloud y sumar `drive.file` en Google Auth Platform > Acceso a los datos.
 
+## Guardar diseños
+
+"Guardar diseño" arma un PDF en el navegador, con las medidas, las opciones elegidas y el molde. Es un registro del diseño: no está en escala real y no reemplaza a la impresión del molde.
+
+- Con sesión iniciada, cada vez se elige entre descargarlo o guardarlo en la carpeta "Prendas" de Drive (mismo permiso `drive.file` que las fotos). En el modo demo solo se descarga.
+- El PDF tiene medidas personales: no subirlo a este repo.
+
 ## Privacidad
 
 Las medidas reales viven solo en un Google Sheet privado. Nunca van en este repo, en el código ni en la dirección de la página. El modo demo usa medidas inventadas.
