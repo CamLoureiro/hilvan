@@ -2225,17 +2225,17 @@
           $('#holguraReco').textContent =
             `Recomendación para ${tela().n}: de ${fmt(g.d)} a ${fmt(g.h)} cm por cuarto, porque ${g.p}. Es orientativa: el molde usa lo que escribas.`;
         }
-        // Bolsillo de costado: 15 cm de largo y 10 de ancho, salvo que se escriba otra medida.
+        // Bolsillo de costado: 25 cm de largo (o lo que entre, en faldas cortas) y 14 de ancho, salvo que se escriba otra medida.
         // Cuelga desde 4 cm debajo de la cintura y tiene que terminar antes del ruedo
         const llevaBolsillo = () => S.prenda === 'falda' && S.op.bolsillos === 'De costado';
         function bolsilloCostado() {
           const maxLargo = Math.min(35, Math.floor(largoPrenda() - 6)),
             largoBien = S.largoBolsillo == null || (S.largoBolsillo >= 12 && S.largoBolsillo <= maxLargo),
             anchoBien = S.anchoBolsillo == null || (S.anchoBolsillo >= 8 && S.anchoBolsillo <= 25),
-            largo = (largoBien && S.largoBolsillo) || 15;
+            largo = (largoBien && S.largoBolsillo) || Math.min(25, maxLargo);
           return {
             largo,
-            ancho: (anchoBien && S.anchoBolsillo) || 10,
+            ancho: (anchoBien && S.anchoBolsillo) || 14,
             // Queda 1 cm cosido en cada punta de la abertura, que no pasa de 15 cm
             abertura: Math.min(15, largo - 2),
             maxLargo,
