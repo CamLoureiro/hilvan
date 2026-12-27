@@ -569,6 +569,32 @@
                 font-size: 14px;
                 color: var(--muted);
               }
+              .guardado {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                align-items: center;
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--line);
+              }
+              .guardado:not(:has(> :not([hidden], :empty))) {
+                display: none;
+              }
+              .guardado p {
+                margin: 0;
+              }
+              #destino {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+              }
+              #destino[hidden] {
+                display: none;
+              }
+              .btn:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+              }
               .chip i {
                 display: inline-block;
                 width: 12px;
@@ -593,6 +619,14 @@
                   <button type="button" data-vista="molde" aria-pressed="true">Molde</button>
                   <button type="button" data-vista="dibujo" aria-pressed="false">Dibujo</button>
                 </div>
+                <button class="btn solid" type="button" id="guardarDiseno">Guardar diseño</button>
+              </div>
+              <div class="guardado">
+                <div id="destino" role="group" aria-label="Dónde guardar el PDF" hidden>
+                  <button class="btn" type="button" data-destino="descarga">Descargar PDF</button>
+                  <button class="btn" type="button" data-destino="drive">Guardar en Drive</button>
+                </div>
+                <p class="small" id="disenoMsg" role="status"></p>
               </div>
               <div class="legend" id="leyenda">
                 <span><i></i>Línea de costura</span>
@@ -913,6 +947,11 @@
               en Drive”: van a la carpeta privada “Prendas” de tu Drive. Para eso Google te pide otro permiso, que solo
               alcanza a los archivos que crea Hilván.
             </li>
+            <li>
+              “Guardar diseño” arma un PDF con las medidas y el molde en tu dispositivo. Según lo que elijas, se
+              descarga o va a la carpeta “Prendas” de tu Drive. En el modo demo solo se descarga, con las medidas
+              inventadas.
+            </li>
             <li>Los trazados de la falda y la remera siguen el método del curso de Fragor Atelier.</li>
           </ul>
         </div>
@@ -938,13 +977,13 @@
           rango: 'Medidas',
         };
         const SCOPES = 'https://www.googleapis.com/auth/spreadsheets.readonly openid email profile';
-        // Se pide recién al marcar "Guardar en Drive". Solo da acceso a los archivos y carpetas que crea Hilván.
+        // Se pide recién al guardar algo en Drive. Solo da acceso a los archivos y carpetas que crea Hilván.
         const SCOPE_DRIVE = 'https://www.googleapis.com/auth/drive.file';
         const G_ICON =
           '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
         let token = null,
           cliente = null,
-          clienteDrive = null;
+          driveDado = false;
 
         // Tabla de talles de Fragor (34 a 50): el valor del primer talle cuyo contorno de busto alcanza
         const porBusto = (busto, valores) => {
@@ -4099,6 +4138,9 @@
         function dibujar() {
           dibujarPrenda();
           const piezas = trazar();
+          $('#guardarDiseno').disabled = !piezas.length;
+          $('#destino').hidden = true;
+          $('#disenoMsg').textContent = '';
           if (!piezas.length) {
             const svg = $('#svg');
             svg.setAttribute('viewBox', '0 0 100 24');
@@ -5080,6 +5122,7 @@
         function salir() {
           if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token, () => {});
           token = null;
+          driveDado = false;
           S.auth = false;
           S.real = false;
           S.nombre = '';
@@ -5436,21 +5479,31 @@
             return;
           }
           $('#driveMsg').textContent = '';
-          const negado = () => {
+          permisoDrive().catch((e) => {
             $('#guardarDrive').checked = false;
-            $('#driveMsg').textContent = 'Sin el permiso de Google no se puede guardar en Drive.';
-          };
-          clienteDrive ??= window.google.accounts.oauth2.initTokenClient({
-            client_id: CONFIG.clientId,
-            scope: SCOPE_DRIVE,
-            callback: (r) => {
-              if (r.error || !window.google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE_DRIVE)) return negado();
-              // Incluye también los permisos que ya se habían dado
-              token = r.access_token;
-            },
-            error_callback: negado,
+            $('#driveMsg').textContent = `No se puede guardar en Drive: ${e.message}.`;
           });
-          clienteDrive.requestAccessToken();
+        }
+        function permisoDrive() {
+          return new Promise((ok, mal) => {
+            const negado = () => mal(new Error('falta el permiso de Google'));
+            window.google.accounts.oauth2
+              .initTokenClient({
+                client_id: CONFIG.clientId,
+                scope: SCOPE_DRIVE,
+                callback: (r) => {
+                  // Si mientras tanto se cerró la sesión, el permiso no se usa
+                  if (!S.real || r.error || !window.google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE_DRIVE))
+                    return negado();
+                  // Incluye también los permisos que ya se habían dado
+                  token = r.access_token;
+                  driveDado = true;
+                  ok();
+                },
+                error_callback: negado,
+              })
+              .requestAccessToken();
+          });
         }
         async function drive(url, opciones = {}) {
           const r = await fetch(url, {
@@ -5458,6 +5511,8 @@
             headers: { ...opciones.headers, Authorization: 'Bearer ' + token },
           });
           if (r.ok) return r;
+          // El permiso dura una hora: al vencer, "Guardar diseño" lo vuelve a pedir
+          if (r.status === 401) driveDado = false;
           // Google responde 403 por motivos distintos: se distinguen por el detalle
           const texto = JSON.stringify(await r.json().catch(() => ({})));
           if (/accessNotConfigured|SERVICE_DISABLED/.test(texto))
@@ -5480,6 +5535,21 @@
           if (files.length) return files[0].id;
           return (await (await drive(api, enJSON({ name: 'Prendas', mimeType }))).json()).id;
         }
+        async function subirADrive(carpeta, name, blob) {
+          const r = await drive(
+            'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
+            enJSON({ name, mimeType: blob.type, parents: [carpeta] }),
+          );
+          await drive(r.headers.get('Location'), { method: 'PUT', body: blob });
+        }
+        function linkCarpeta(carpeta) {
+          const link = document.createElement('a');
+          link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(carpeta)}`;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = 'Abrir la carpeta “Prendas”';
+          return link;
+        }
         async function guardarEnDrive(lista, prenda) {
           const carpeta = await carpetaPrendas(),
             fecha = new Date().toLocaleDateString('sv');
@@ -5487,11 +5557,7 @@
             // Al reintentar no se repiten los que ya se subieron
             if (a.guardado) continue;
             const name = `${prenda} ${fecha} ${i + 1}.${a.blob.type === VIDEO.tipo ? 'mp4' : 'jpg'}`;
-            const r = await drive(
-              'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
-              enJSON({ name, parents: [carpeta] }),
-            );
-            await drive(r.headers.get('Location'), { method: 'PUT', body: a.blob });
+            await subirADrive(carpeta, name, a.blob);
             a.guardado = true;
           }
           return carpeta;
@@ -5532,13 +5598,8 @@
               return;
             }
             if (n !== tanda) return;
-            const link = document.createElement('a');
-            link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(carpeta)}`;
-            link.target = '_blank';
-            link.rel = 'noopener';
-            link.textContent = 'Abrir la carpeta “Prendas”';
             msg('Archivos guardados en tu Drive. ');
-            $('#authMsg').append(link);
+            $('#authMsg').append(linkCarpeta(carpeta));
           }
           S.prenda = $('#dPrenda').value;
           S.op = {};
@@ -5552,6 +5613,233 @@
           vaciarFotos();
           abrir('molde');
           window.scrollTo(0, 0);
+        });
+
+        // ---------- Guardar diseño en PDF ----------
+        // El PDF es un registro (medidas, opciones y molde), sin escala real. Se arma a mano para no sumar una librería.
+        const color = (nombre) => getComputedStyle(document.documentElement).getPropertyValue(`--${nombre}`).trim();
+        // Copia del molde como SVG independiente de la página: colores fijos y trazos en las unidades del dibujo
+        function copiarMolde() {
+          // Los nombres de las piezas se ubican midiendo: el molde tiene que estar a la vista un instante
+          const oculto = $('#svgbox').hidden;
+          if (oculto) {
+            $('#svgbox').hidden = false;
+            dibujar();
+          }
+          const svg = $('#svg').cloneNode(true);
+          $('#svgbox').hidden = oculto;
+          const { width: w, height: h } = svg.viewBox.baseVal,
+            px = w / 900;
+          svg.querySelectorAll('[vector-effect]').forEach((n) => {
+            n.removeAttribute('vector-effect');
+            for (const a of ['stroke-width', 'stroke-dasharray'])
+              if (n.hasAttribute(a))
+                n.setAttribute(
+                  a,
+                  n.getAttribute(a).replace(/[\d.]+/g, (v) => v * px),
+                );
+          });
+          const k = 3000 / Math.max(w, h);
+          svg.setAttribute('width', Math.round(w * k));
+          svg.setAttribute('height', Math.round(h * k));
+          svg.setAttribute('font-family', 'Helvetica,Arial,sans-serif');
+          return new XMLSerializer().serializeToString(svg).replace(/var\(--([\w-]+)\)/g, (_, v) => color(v));
+        }
+        async function aJPEG(svg) {
+          const img = new Image();
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+          await img.decode();
+          const cv = document.createElement('canvas'),
+            ctx = cv.getContext('2d');
+          cv.width = img.naturalWidth;
+          cv.height = img.naturalHeight;
+          ctx.fillStyle = color('bg');
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0);
+          const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.92));
+          if (!blob) throw new Error('el navegador no pudo dibujar el molde');
+          return { w: cv.width, h: cv.height, datos: new Uint8Array(await blob.arrayBuffer()) };
+        }
+        // Lo elegido en el formulario, como se ve en pantalla, con el aviso de los valores que el molde no usa
+        function opcionesElegidas() {
+          return [...document.querySelectorAll('#form label')]
+            .map((l) => [l, document.getElementById(l.htmlFor)])
+            .filter(([, c]) => c.id !== 'persona' && c.value && !c.closest('[hidden]'))
+            .map(([l, c]) => ({
+              n: l.textContent,
+              v: c.selectedOptions ? c.selectedOptions[0].text : c.value.replace('.', ','),
+              aviso: c.nextElementSibling?.matches('.falta') ? c.nextElementSibling.textContent : '',
+            }));
+        }
+        const A4 = [595, 842];
+        // Página de PDF: junta las órdenes de dibujo. La y se mide desde arriba, en puntos
+        function pagina([ancho, alto]) {
+          const ordenes = [],
+            regla = document.createElement('canvas').getContext('2d'),
+            // Las letras del PDF son las latinas; cualquier otra se reemplaza
+            latino = (s) => s.normalize('NFC').replace(/[^\x20-\x7e\xa0-\xff]/g, '?'),
+            rgb = (c) => {
+              const hex = color(c).slice(1),
+                largo = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
+              return largo.match(/../g).map((v) => (parseInt(v, 16) / 255).toFixed(3));
+            };
+          return {
+            ancho,
+            alto,
+            ordenes,
+            // Escribe en uno o más renglones y devuelve la y del último
+            texto(x, y, s, { tam = 10, negrita = false, c = 'ink', max = ancho - x - 40 } = {}) {
+              regla.font = `${negrita ? 'bold ' : ''}${tam}px Helvetica, Arial, sans-serif`;
+              const renglones = [''];
+              for (const p of latino(s).split(' ')) {
+                const junto = `${renglones.at(-1)} ${p}`.trim();
+                if (renglones.at(-1) && regla.measureText(junto).width > max) renglones.push(p);
+                else renglones[renglones.length - 1] = junto;
+              }
+              renglones.forEach((r, i) =>
+                ordenes.push(
+                  `BT /${negrita ? 'F2' : 'F1'} ${tam} Tf ${rgb(c).join(' ')} rg ${x} ${alto - y - i * tam * 1.3} Td (${r.replace(/[\\()]/g, '\\$&')}) Tj ET`,
+                ),
+              );
+              return y + (renglones.length - 1) * tam * 1.3;
+            },
+          };
+        }
+        function escribirPDF(paginas, img) {
+          const partes = [],
+            inicios = [];
+          let largo = 0;
+          const sumar = (d) => {
+              const b = typeof d === 'string' ? Uint8Array.from(d, (c) => c.charCodeAt(0)) : d;
+              partes.push(b);
+              largo += b.length;
+            },
+            objeto = (dic, datos) => {
+              inicios.push(largo);
+              sumar(`${inicios.length} 0 obj\n${dic}\n`);
+              if (datos) {
+                sumar('stream\n');
+                sumar(datos);
+                sumar('\nendstream\n');
+              }
+              sumar('endobj\n');
+            },
+            letra = (n) => `<</Type/Font/Subtype/Type1/BaseFont/${n}/Encoding/WinAnsiEncoding>>`;
+          sumar('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+          objeto('<</Type/Catalog/Pages 2 0 R/Lang(es)>>');
+          objeto(
+            `<</Type/Pages/Count ${paginas.length}/Kids[${paginas.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}]>>`,
+          );
+          objeto(letra('Helvetica'));
+          objeto(letra('Helvetica-Bold'));
+          objeto(
+            `<</Type/XObject/Subtype/Image/Width ${img.w}/Height ${img.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.datos.length}>>`,
+            img.datos,
+          );
+          paginas.forEach((p, i) => {
+            const dibujo = p.ordenes.join('\n');
+            objeto(
+              `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${p.ancho} ${p.alto}]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<</Molde 5 0 R>>>>/Contents ${7 + i * 2} 0 R>>`,
+            );
+            objeto(`<</Length ${dibujo.length}>>`, dibujo);
+          });
+          const tabla = largo;
+          sumar(
+            `xref\n0 ${inicios.length + 1}\n0000000000 65535 f \n${inicios.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${inicios.length + 1}/Root 1 0 R>>\nstartxref\n${tabla}\n%%EOF`,
+          );
+          return new Blob(partes, { type: 'application/pdf' });
+        }
+        // Todo lo que depende de la pantalla se lee antes del primer await, por si el diseño cambia mientras se guarda
+        async function crearPDF() {
+          const titulo = $('#titulo').textContent,
+            hoy = new Date(),
+            svg = copiarMolde(),
+            p1 = pagina(A4);
+          p1.texto(40, 52, 'Hilván', { tam: 14, negrita: true, c: 'acc' });
+          let y = p1.texto(40, 80, titulo, { tam: 20, negrita: true });
+          y = p1.texto(40, y + 18, `Guardado el ${hoy.toLocaleDateString('es-AR')}`, { c: 'muted' });
+          const fila = (n, v, c) => {
+            y = Math.max(p1.texto(40, y + 17, n, { max: 280 }), p1.texto(340, y + 17, v, { negrita: true, c }));
+          };
+          y = p1.texto(40, y + 30, 'Diseño', { tam: 14, negrita: true });
+          for (const { n, v, aviso } of opcionesElegidas()) {
+            fila(n, v);
+            if (aviso) y = p1.texto(40, y + 13, aviso, { tam: 9, c: 'acc-text' });
+          }
+          y = p1.texto(40, y + 30, 'Medidas', { tam: 14, negrita: true });
+          for (const k of ['altura', ...medidasUsadas()]) {
+            const est = S.est.has(k);
+            fila(M[k].n, `${String(S.m[k]).replace('.', ',')} cm${est ? ' (estimada)' : ''}`, est ? 'calc' : 'ink');
+          }
+
+          const img = await aJPEG(svg),
+            p2 = pagina(img.w > img.h ? [...A4].reverse() : A4),
+            arriba = 88;
+          p2.texto(40, 44, titulo, { tam: 14, negrita: true });
+          p2.texto(40, 60, 'Registro del diseño, sin escala real: no sirve para cortar la tela.', { c: 'muted' });
+          [
+            ['Hilo recto y doblez', 'acc'],
+            ['Pinzas', 'pinza-texto'],
+            ['Ancho', 'ancho'],
+            ['Largo', 'alto'],
+            ['Línea punteada: margen', 'muted'],
+          ].reduce((x, [t, c]) => {
+            p2.texto(x, 76, t, { tam: 9, negrita: true, c });
+            return x + t.length * 5 + 16;
+          }, 40);
+          const k = Math.min((p2.ancho - 80) / img.w, (p2.alto - arriba - 40) / img.h),
+            [w, h] = [img.w * k, img.h * k];
+          p2.ordenes.push(
+            `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${((p2.ancho - w) / 2).toFixed(2)} ${(p2.alto - arriba - h).toFixed(2)} cm /Molde Do Q`,
+          );
+          return {
+            nombre: `${titulo.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} ${hoy.toLocaleDateString('sv')}.pdf`,
+            blob: escribirPDF([p1, p2], img),
+          };
+        }
+        function descargar({ nombre, blob }) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = nombre;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        }
+        async function guardarDiseno(destino) {
+          const boton = $('#guardarDiseno'),
+            aviso = $('#disenoMsg'),
+            sesion = S.nombre;
+          // El permiso se pide en el mismo clic: después, el navegador bloquea la ventana de Google
+          const listo = Promise.all([crearPDF(), destino === 'drive' && !driveDado && permisoDrive()]);
+          $('#destino').hidden = true;
+          boton.disabled = true;
+          aviso.textContent = 'Guardando el diseño…';
+          try {
+            const [pdf] = await listo;
+            if (destino === 'drive') {
+              const carpeta = await carpetaPrendas();
+              await subirADrive(carpeta, pdf.nombre, pdf.blob);
+              if (S.nombre !== sesion) return;
+              aviso.textContent = 'Diseño guardado en tu Drive. ';
+              aviso.append(linkCarpeta(carpeta));
+            } else {
+              descargar(pdf);
+              aviso.textContent = 'PDF descargado.';
+            }
+          } catch (e) {
+            if (S.nombre === sesion) aviso.textContent = `No se pudo guardar el diseño: ${e.message}. Probá de nuevo.`;
+          } finally {
+            boton.disabled = !trazar().length;
+          }
+        }
+        // Drive necesita el acceso real de Google: sin él, el PDF se descarga directo
+        $('#guardarDiseno').addEventListener('click', () => {
+          if (!S.real) return guardarDiseno('descarga');
+          $('#disenoMsg').textContent = '';
+          $('#destino').hidden = !$('#destino').hidden;
+        });
+        $('#destino').addEventListener('click', (e) => {
+          const { destino } = e.target.dataset;
+          if (destino) guardarDiseno(destino);
         });
 
         // Guías
