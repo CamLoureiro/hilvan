@@ -440,6 +440,19 @@
               <input type="number" id="largoPrenda" min="1" step="0.5" inputmode="decimal" />
               <p class="note" id="largoNota"></p>
             </div>
+            <div id="bloqueBolsillo" hidden>
+              <div class="opts">
+                <div>
+                  <label for="largoBolsillo">Largo del bolsillo (cm)</label>
+                  <input type="number" id="largoBolsillo" min="12" step="0.5" inputmode="decimal" />
+                </div>
+                <div>
+                  <label for="anchoBolsillo">Ancho del bolsillo (cm)</label>
+                  <input type="number" id="anchoBolsillo" min="8" max="25" step="0.5" inputmode="decimal" />
+                </div>
+              </div>
+              <p class="note" id="bolsilloNota"></p>
+            </div>
             <div id="tajo" hidden>
               <label for="largoTajo">Largo del tajo (cm)</label>
               <input type="number" id="largoTajo" min="1" step="0.5" inputmode="decimal" />
@@ -666,6 +679,35 @@
               .papel[hidden] {
                 display: none;
               }
+              .papel summary {
+                min-height: 44px;
+                padding: 10px 0;
+                border-top: 1px solid var(--line);
+                color: var(--acc-text);
+                font-weight: 700;
+                cursor: pointer;
+              }
+              .pieza-papel {
+                display: grid;
+                grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+                gap: 16px;
+                align-items: start;
+                padding-bottom: 16px;
+              }
+              @media (max-width: 600px) {
+                .pieza-papel {
+                  grid-template-columns: minmax(0, 1fr);
+                }
+              }
+              .pieza-papel svg {
+                display: block;
+                width: 100%;
+                height: auto;
+                max-height: 520px;
+              }
+              .pieza-papel td {
+                padding-block: 6px;
+              }
               .kv {
                 display: grid;
                 grid-template-columns: auto minmax(0, 1fr);
@@ -699,11 +741,17 @@
             <div class="inst">
               <div class="card papel" id="cajaPapel">
                 <h2>Para pasarlo a papel</h2>
-                <p class="small" id="papelNota"></p>
-                <table>
-                  <thead id="papelPiezas"></thead>
-                  <tbody id="papel"></tbody>
-                </table>
+                <div id="papelTabla">
+                  <p class="small" id="papelNota"></p>
+                  <table>
+                    <thead id="papelPiezas"></thead>
+                    <tbody id="papel"></tbody>
+                  </table>
+                </div>
+                <div id="papelPuntos">
+                  <p class="small" id="puntosNota"></p>
+                  <div id="puntos"></div>
+                </div>
               </div>
               <div class="card">
                 <h2>Antes de coser</h2>
@@ -1853,6 +1901,8 @@
           largoPrenda: null,
           largoManga: null,
           anchoTirante: null,
+          largoBolsillo: null,
+          anchoBolsillo: null,
           holgura: 1,
           m: {},
           est: new Set(),
@@ -1986,6 +2036,7 @@
           pintarManga();
           pintarLargo();
           pintarHolgura();
+          pintarBolsillo();
           pintarTajo();
           $('#medidas').innerHTML = ['altura', ...medidasUsadas()]
             .map(
@@ -2174,6 +2225,36 @@
           $('#holguraReco').textContent =
             `Recomendación para ${tela().n}: de ${fmt(g.d)} a ${fmt(g.h)} cm por cuarto, porque ${g.p}. Es orientativa: el molde usa lo que escribas.`;
         }
+        // Bolsillo de costado: 15 cm de largo y 10 de ancho, salvo que se escriba otra medida.
+        // Cuelga desde 4 cm debajo de la cintura y tiene que terminar antes del ruedo
+        const llevaBolsillo = () => S.prenda === 'falda' && S.op.bolsillos === 'De costado';
+        function bolsilloCostado() {
+          const maxLargo = Math.min(35, Math.floor(largoPrenda() - 6)),
+            largoBien = S.largoBolsillo == null || (S.largoBolsillo >= 12 && S.largoBolsillo <= maxLargo),
+            anchoBien = S.anchoBolsillo == null || (S.anchoBolsillo >= 8 && S.anchoBolsillo <= 25),
+            largo = (largoBien && S.largoBolsillo) || 15;
+          return {
+            largo,
+            ancho: (anchoBien && S.anchoBolsillo) || 10,
+            // Queda 1 cm cosido en cada punta de la abertura, que no pasa de 15 cm
+            abertura: Math.min(15, largo - 2),
+            maxLargo,
+            bien: largoBien && anchoBien,
+          };
+        }
+        function pintarBolsillo(escribiendo) {
+          $('#bloqueBolsillo').hidden = !llevaBolsillo();
+          if (!llevaBolsillo()) return;
+          const b = bolsilloCostado();
+          if (!escribiendo) {
+            $('#largoBolsillo').value = S.largoBolsillo ?? b.largo;
+            $('#anchoBolsillo').value = S.anchoBolsillo ?? b.ancho;
+          }
+          $('#bolsilloNota').classList.toggle('falta', !b.bien);
+          $('#bolsilloNota').textContent = b.bien
+            ? `La abertura para la mano queda de ${fmt(b.abertura)} cm. Podés cambiar las dos medidas.`
+            : `El largo puede ir de 12 a ${b.maxLargo} cm y el ancho, de 8 a 25. Por ahora, el molde usa ${fmt(b.largo)} x ${fmt(b.ancho)} cm.`;
+        }
         function pintarTajo(escribiendo) {
           $('#tajo').hidden = !llevaTajo();
           if (!llevaTajo()) return;
@@ -2277,6 +2358,8 @@
 
         // Falda: método de Fragor para tejido plano (cm)
         // Ancho, en y, de la curva del costado entre la cintura y la cadera: un punto intermedio para trazarla a mano
+        const piquetesBolsillo = () =>
+          llevaBolsillo() ? aberturaBolsillo().map((y, i) => [`Piquete ${i + 1} del bolsillo, desde arriba`, y]) : [];
         const medioCurva = (cintura, cadera, hd) => [
           `Curva del costado: ancho a ${fmt(hd * 0.45)} cm de arriba`,
           (cintura + cadera * 3) / 4,
@@ -2305,6 +2388,8 @@
               // En el vestido la cintura es recta, como en Fragor, para unirla al corpiño
               baja = esVestido() ? 0 : del ? 3 : 1,
               hq = ((m.cadera + h) / 4) * red(),
+              // Lugar de la pinza, desde el centro: a la mitad o, en el vestido, alineada con la del corpiño
+              lugarPinza = (wq) => (esVestido() ? pinzaCorpino(m) + ap / 2 : Math.hypot(wq, baja) / 2),
               // Con elástico, la cintura es tan ancha como la cadera para que la falda pase
               wq = conElastico() ? hq : (m.cintura / 4) * red() + ap,
               cintura = [[0, baja], ...q([0, baja], [wq * 0.55, baja], [wq, 0], 12)],
@@ -2326,8 +2411,7 @@
                     f = (t - pr[i - 1]) / (pr[i] - pr[i - 1]);
                   return [0, 1].map((j) => cintura[i - 1][j] + f * (cintura[i][j] - cintura[i - 1][j]));
                 },
-                // En el vestido queda alineada con la pinza del corpiño
-                medio = esVestido() ? pinzaCorpino(m) + ap / 2 : l / 2,
+                medio = lugarPinza(wq),
                 [x, y] = enCurva(medio),
                 largo = del ? m.largoPinzaDel : m.largoPinzaTra;
               dart = [enCurva(medio - ap / 2), [x - u[1] * largo, y + u[0] * largo], enCurva(medio + ap / 2)];
@@ -2366,10 +2450,10 @@
               ],
               papel: [
                 [ap ? 'Ancho de cintura, con la pinza' : 'Ancho de cintura', wq],
-                ['Cuánto baja la cintura en el centro', baja],
+                ...(baja ? [['Cuánto baja la cintura en el centro', baja]] : []),
                 ...(ap
                   ? [
-                      ['Del centro a la mitad de la pinza', Math.hypot(wq, baja) / 2],
+                      ['Del centro a la mitad de la pinza', lugarPinza(wq)],
                       ['Ancho de la pinza', ap],
                       ['Largo de la pinza', del ? m.largoPinzaDel : m.largoPinzaTra],
                     ]
@@ -2380,6 +2464,7 @@
                 ['Ancho de ruedo', hq + d],
                 ...(sube ? [['Cuánto sube el ruedo en el costado', sube]] : []),
                 ['Largo, desde arriba', L],
+                ...piquetesBolsillo(),
               ],
               c: partida ? '2 en espejo' : '1 al doblez',
               P,
@@ -2387,7 +2472,10 @@
               tajo,
               pinzas: dart ? [dart] : [],
               g: [wq * (partida ? 0.3 : 0.12), L * 0.28, L * 0.75],
-              nt: [[hq, hd], ...(op.bolsillos === 'De costado' ? ABERTURA.map((y) => [bordes(P, y)[1], y]) : [])],
+              nt: [
+                [hq, hd],
+                ...(op.bolsillos === 'De costado' ? aberturaBolsillo().map((y) => [bordes(P, y)[1], y]) : []),
+              ],
             };
           });
         }
@@ -2404,7 +2492,7 @@
               }),
             fuera = arco(R, 0, 90, 40),
             ruedo = fuera.at(-1),
-            lados = op.bolsillos === 'De costado' ? ABERTURA : [];
+            lados = op.bolsillos === 'De costado' ? aberturaBolsillo() : [];
           return {
             n: 'Falda delantera y trasera',
             c: '2 en espejo',
@@ -2418,10 +2506,7 @@
             ]),
             // Se acotan el radio y el largo, que es lo que se mide al trazarla
             cotas: { x: [0, ri], y: [ri, R], tx: `Radio ${fmt(ri)} cm` },
-            papel: [
-              ['Radio de la cintura', ri],
-              ['Radio del ruedo', R],
-            ],
+            papel: [['Radio de la cintura', ri], ['Radio del ruedo', R], ...piquetesBolsillo()],
           };
         }
         // Tajo de una pieza al doblez, con el centro en x = 0: al centro o en el costado que va de arriba a ruedo
@@ -2464,12 +2549,13 @@
               tajo,
               marca,
               g: [ruedo[0] * (partida ? 0.2 : 0.1), y0 + 5, centro[1] - 14],
-              nt: [S.m.alturaCadera, ...(op.bolsillos === 'De costado' ? ABERTURA : [])].map(enCostado),
+              nt: [S.m.alturaCadera, ...(op.bolsillos === 'De costado' ? aberturaBolsillo() : [])].map(enCostado),
               cotas: { x: [0, ruedo[0]], y: [y0, centro[1]], tx: `Ruedo ${fmt(ruedo[0])} cm` },
               papel: [
                 ...papel,
                 ['Largo en el centro', centro[1] - y0],
                 ['Piquete de cadera, desde arriba por el costado', S.m.alturaCadera],
+                ...piquetesBolsillo(),
               ],
             };
           });
@@ -2535,6 +2621,7 @@
               ['Ancho de ruedo', 2 * ru],
               ['Cuánto sube el ruedo en los costados', 0.5],
               ['Largo en el centro', L],
+              ...piquetesBolsillo(),
             ],
             P,
             f: false,
@@ -2547,12 +2634,12 @@
                 }
               : null,
             g: [-ca * 0.35, L * 0.2, L * 0.72],
-            nt: [hd, ...(op.bolsillos === 'De costado' ? ABERTURA : [])].map((y) => [bordes(P, y)[1], y]),
+            nt: [hd, ...(op.bolsillos === 'De costado' ? aberturaBolsillo() : [])].map((y) => [bordes(P, y)[1], y]),
           };
         }
 
-        // Bolsillos (adaptación propia, no están en Fragor). La abertura del de costado va de 5 a 20 cm de la cintura
-        const ABERTURA = [5, 20];
+        // Bolsillos (adaptación propia, no están en Fragor). La abertura del de costado empieza a 5 cm de la cintura
+        const aberturaBolsillo = () => [5, 5 + bolsilloCostado().abertura];
         const BOLSILLO = { Parche: { w: 15, h: 17 }, Cargo: { w: 16, h: 19 } };
         // Con cierre al costado, de ese lado no va bolsillo, salvo que el cierre pase a la costura de atrás
         const cierreAtras = () => tajoListo() && S.op.tajo === 'Atrás al centro' && S.op.bolsillos === 'De costado';
@@ -2571,25 +2658,30 @@
             g: [w * 0.14, h * 0.2, h * 0.8],
             nt: [],
           });
-          if (op.bolsillos === 'De costado')
+          if (op.bolsillos === 'De costado') {
+            const { largo, ancho, abertura } = bolsilloCostado(),
+              // Forma de base: 15 cm de ancho y 27 de largo. El borde queda derecho hasta pasar la abertura
+              pt = (x, y) => [(x * ancho) / 15, (y * largo) / 27],
+              fin = [0, abertura + 2];
             return [
               {
                 n: 'Bolsillo',
                 c: dosBolsillos() ? '4 en espejo' : '2 en espejo',
                 P: [
                   [0, 0],
-                  ...q([0, 0], [13, 0], [15, 14], 10),
-                  ...q([15, 14], [16, 27], [8, 27], 10),
-                  ...q([8, 27], [2, 27], [0, 17], 8),
+                  ...q([0, 0], pt(13, 0), pt(15, 14), 10),
+                  ...q(pt(15, 14), pt(15, 27), pt(8, 27), 10),
+                  ...q(pt(8, 27), pt(2, 27), fin, 8),
                 ],
                 f: false,
-                g: [2.5, 4, 17],
+                g: [ancho * 0.17, largo * 0.15, largo * 0.63],
                 nt: [
                   [0, 1, -1, 0],
-                  [0, 16, -1, 0],
+                  [0, 1 + abertura, -1, 0],
                 ],
               },
             ];
+          }
           const b = BOLSILLO[op.bolsillos];
           if (!b) return [];
           // El parche suma 3 cm arriba para el dobladillo. El cargo, además, 4 cm de ancho para la tabla
@@ -3599,30 +3691,24 @@
             );
           if (op.bolsillos === 'De costado')
             for (const e of dosBolsillos() ? [1, -1] : [del ? 1 : -1]) {
-              const x = (y) => altoCostado(costado, y);
+              const x = (y) => altoCostado(costado, y),
+                { largo, ancho, abertura } = bolsilloCostado(),
+                [y1, y2] = [yCin + 5, yCin + 5 + abertura],
+                medio = (y1 + y2) / 2,
+                fondo = x(medio) - ancho;
               g.push(
                 linea(
                   [
-                    [e * (x(yCin + 5) - 0.5), yCin + 5],
-                    [e * (x(yCin + 12) - 0.7), yCin + 12],
-                    [e * (x(yCin + hd - 0.5) - 0.5), yCin + hd - 0.5],
+                    [e * (x(y1) - 0.5), y1],
+                    [e * (x(medio) - 0.7), medio],
+                    [e * (x(y2) - 0.5), y2],
                   ],
                   0.4,
                 ),
                 linea(
                   [
-                    ...q(
-                      [e * (x(yCin + 5) - 0.6), yCin + 5],
-                      [e * (x(yCin + 9) - 11), yCin + 7],
-                      [e * (x(yCin + 12) - 11), yCin + 19],
-                      8,
-                    ),
-                    ...q(
-                      [e * (x(yCin + 12) - 11), yCin + 19],
-                      [e * (x(yCin + 12) - 9), yCin + 30],
-                      [e * (x(yCad) - 0.7), yCad + 2],
-                      8,
-                    ),
+                    ...q([e * (x(y1) - 0.6), y1], [e * fondo, y1 + 1], [e * fondo, y1 + largo * 0.5], 8),
+                    ...q([e * fondo, y1 + largo * 0.5], [e * fondo, y1 + largo], [e * (x(y2) - 0.7), y2 + 1], 8),
                   ],
                   0.2,
                   PUNTADA,
@@ -5097,19 +5183,162 @@
           }
           return c;
         }
-        // Medidas para trazar la falda a mano, con una columna por pieza. Las otras prendas todavía no las tienen
+        // ---------- Para pasarlo a papel ----------
+        // Puntos para trazar una pieza a mano, medidos desde los lados izquierdo y de arriba de un rectángulo.
+        // Lleva las esquinas y, en las curvas, los puntos que hacen falta para no apartarse más de 4 mm
+        function puntosPapel(pz) {
+          const lejos = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+            P = pz.P.filter((p, i, t) => lejos(p, t[(i + 1) % t.length]) > 0.05),
+            n = P.length,
+            en = (i) => P[(i + n) % n],
+            giro = (i) => {
+              const [a, b, c] = [en(i - 1), en(i), en(i + 1)],
+                g = Math.abs(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]));
+              return Math.min(g, 2 * Math.PI - g);
+            },
+            // Vértice que más se aparta de la recta entre i y j
+            desvio = (i, j) => {
+              const [a, b] = [en(i), en(j)],
+                l = lejos(a, b) || 1;
+              let max = 0,
+                k = i;
+              for (let v = i + 1; v < j; v++) {
+                const p = en(v),
+                  d = Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l;
+                if (d > max) [max, k] = [d, v];
+              }
+              return [max, k];
+            },
+            partir = (i, j) => {
+              const [d, k] = desvio(i, j);
+              return d > 0.4 ? [...partir(i, k), ...partir(k, j)] : [i];
+            },
+            esquinas = P.map((_, i) => i).filter((i) => giro(i) > 0.4),
+            orden = esquinas.flatMap((i, k) => partir(i, k + 1 < esquinas.length ? esquinas[k + 1] : esquinas[0] + n)),
+            [x0, y0] = [0, 1].map((e) => Math.min(...P.map((p) => p[e]))),
+            // Es recta si es un solo lado del trazado (los tramos cortos de una curva también lo son) o si no se aparta nada
+            esRecta = (i, j) =>
+              j - i === 1
+                ? lejos(en(i), en(j)) > 4 || (giro(i) > 0.4 && giro((j + n) % n) > 0.4)
+                : desvio(i, j)[0] < 0.02,
+            puntos = orden.map((i, k) => ({
+              p: en(i),
+              linea: esRecta(i, k + 1 < orden.length ? orden[k + 1] : orden[0] + n) ? 'Recta' : 'Curva',
+              notas: [],
+            })),
+            contorno = puntos.length,
+            // Pinzas, piquetes y tajo: se suman a un punto del contorno si caen ahí
+            sumar = (p, nota) => {
+              let i = puntos.findIndex((o) => lejos(o.p, p) < 0.1);
+              if (i < 0) i = puntos.push({ p, notas: [] }) - 1;
+              if (!puntos[i].notas.includes(nota)) puntos[i].notas.push(nota);
+              return i + 1;
+            },
+            pinzas = (pz.pinzas || []).map((D) => D.map((p) => sumar(p, 'Pinza')));
+          for (const [x, y] of pz.nt) sumar([x, y], 'Piquete');
+          if (pz.tajo) sumar(pz.tajo.a, 'Inicio del tajo');
+          return {
+            n: pz.n,
+            c: pz.c,
+            P: pz.P.map(([x, y]) => [x - x0, y - y0]),
+            w: pz.w ?? Math.max(...P.map((p) => p[0])) - x0,
+            h: pz.h ?? Math.max(...P.map((p) => p[1])) - y0,
+            contorno,
+            pinzas,
+            puntos: puntos.map((o) => ({ ...o, x: o.p[0] - x0, y: o.p[1] - y0 })),
+          };
+        }
+        const esRectangulo = (d) =>
+          d.puntos.length === 4 &&
+          d.puntos.every((o) => (o.x < 0.01 || o.x > d.w - 0.01) && (o.y < 0.01 || o.y > d.h - 0.01));
+        // Piezas que se pasan punto por punto: las que no tienen tabla propia ni son un rectángulo
+        const piezasPorPuntos = () =>
+          trazar()
+            .filter((p) => !p.papel)
+            .map(puntosPapel)
+            .filter((d) => !esRectangulo(d));
+        const filasPuntos = (d) =>
+          d.puntos.map((o, i) => [
+            String(i + 1),
+            `${fmt(o.x)} cm`,
+            `${fmt(o.y)} cm`,
+            [o.linea && `${o.linea} hasta el ${i + 1 < d.contorno ? i + 2 : 1}`, ...o.notas].filter(Boolean).join('. '),
+          ]);
+        const CABEZA_PUNTOS = ['Punto', 'Desde la izquierda', 'Desde arriba', 'Cómo sigue'];
+        const comoPinzas = (d) =>
+          d.pinzas.map((ns) => `Pinza: uní los puntos ${ns.slice(0, -1).join(', ')} y ${ns.at(-1)}.`).join(' ');
+        // Distancia de un punto al tramo que va de a hasta b
+        function aLinea(p, a, b) {
+          const v = [b[0] - a[0], b[1] - a[1]],
+            t = ((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / (v[0] ** 2 + v[1] ** 2 || 1),
+            f = Math.min(Math.max(t, 0), 1);
+          return Math.hypot(p[0] - a[0] - v[0] * f, p[1] - a[1] - v[1] * f);
+        }
+        // Lugar del número de cada punto: hacia afuera de la pieza o, en las pinzas, al costado
+        function lugarNumero(d, i, lejos) {
+          const { x, y } = d.puntos[i];
+          let mejor = [x + lejos, y],
+            aire = -1;
+          for (let k = 0; k < 16; k++) {
+            const a = (k * Math.PI) / 8,
+              p = [x + lejos * Math.cos(a), y + lejos * Math.sin(a)];
+            if (i < d.contorno && dentro(p, d.P)) continue;
+            const libre = Math.min(
+              ...d.P.map((v, j) => aLinea(p, v, d.P[(j + 1) % d.P.length])),
+              ...d.puntos.map((o) => Math.hypot(o.x - p[0], o.y - p[1])),
+            );
+            if (libre > aire + 1e-6) [mejor, aire] = [p, libre];
+          }
+          return mejor;
+        }
+        function dibujoPuntos(d) {
+          const fs = Math.max(d.w, d.h * 0.75) * 0.05,
+            lista = (Q) => Q.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' '),
+            pinzas = d.pinzas.map(
+              (ns) =>
+                `<polyline points="${lista(ns.map((n) => [d.puntos[n - 1].x, d.puntos[n - 1].y]))}" fill="none" stroke="var(--pinza)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`,
+            ),
+            puntos = d.puntos.map((o, i) => {
+              const [x, y] = lugarNumero(d, i, fs * 1.1);
+              return `<circle cx="${o.x}" cy="${o.y}" r="${fs * 0.2}" fill="var(--acc)"/><text x="${x}" y="${y}" font-size="${fs}" font-weight="700" fill="var(--acc-text)" text-anchor="middle" dominant-baseline="central">${i + 1}</text>`;
+            });
+          return `<svg viewBox="${[-fs * 2, -fs * 2, d.w + fs * 4, d.h + fs * 4].map((v) => v.toFixed(2)).join(' ')}" role="img" aria-label="${esc(d.n)}, con los puntos numerados"><rect width="${d.w}" height="${d.h}" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><polygon points="${lista(d.P)}" fill="${tono(d.n)}" stroke="var(--ink)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${pinzas.join('')}${puntos.join('')}</svg>`;
+        }
+        function pintarPuntos() {
+          const datos = piezasPorPuntos(),
+            // Al cambiar el diseño, las piezas que estaban abiertas siguen abiertas
+            abiertas = new Set([...document.querySelectorAll('#puntos details[open]')].map((e) => e.dataset.pieza));
+          $('#papelPuntos').hidden = !datos.length;
+          $('#puntosNota').textContent =
+            'Pieza por pieza: dibujá un rectángulo con el ancho y el largo que se indican. Marcá cada punto midiendo desde el lado izquierdo y desde el de arriba, y unilos en orden. Donde dice curva, pasá una línea suave por los puntos. Son medidas sin margen de costura: sumalo al final, por fuera de las líneas, salvo en el doblez.';
+          $('#puntos').innerHTML = datos
+            .map(
+              (d) =>
+                `<details data-pieza="${esc(d.n)}"${abiertas.has(d.n) ? ' open' : ''}><summary>${esc(d.n)}</summary><p class="small">Rectángulo de ${fmt(d.w)} x ${fmt(d.h)} cm. Cortar ${esc(d.c)}. ${comoPinzas(d)}</p><div class="pieza-papel">${dibujoPuntos(d)}<table><thead><tr>${CABEZA_PUNTOS.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${filasPuntos(
+                  d,
+                )
+                  .map((f) => `<tr>${f.map((c) => `<td>${c}</td>`).join('')}</tr>`)
+                  .join('')}</tbody></table></div></details>`,
+            )
+            .join('');
+          return datos.length;
+        }
+        // La falda, también la del vestido, tiene una tabla con nombres y una columna por pieza
         function pintarPapel() {
-          const piezas = S.prenda === 'falda' ? trazar().filter((p) => p.papel) : [];
-          $('#cajaPapel').hidden = !piezas.length;
-          const como = esPlato()
-            ? 'Dibujá un ángulo recto y trazá los dos arcos con un hilo, desde la esquina.'
-            : esSector()
-              ? 'Prolongá la línea del centro hacia arriba y marcá ahí un punto: desde él, trazá los dos arcos con un hilo. Después marcá los anchos, en línea recta desde el centro, y uní las dos marcas para el costado.'
-              : esFruncida()
-                ? 'Es un rectángulo.'
-                : gajos()
-                  ? 'Trazá la línea del medio y repartí cada ancho, mitad de cada lado. De la cintura a la cadera, el costado va en curva suave; de la cadera al ruedo, en línea recta. El ruedo va en curva suave.'
-                  : `Los anchos se miden desde el centro y las alturas, desde el punto más alto de la cintura, que es el costado. La cintura va en curva suave. ${conElastico() ? 'El' : 'De la cintura a la cadera, el costado también; de la cadera al ruedo, el'} costado va en línea recta.${piezas.some((p) => p.pinzas.length) ? ' La pinza va a escuadra de la recta que une los dos extremos de la cintura, y su lugar se mide sobre esa recta.' : ''}`;
+          const piezas = trazar().filter((p) => p.papel),
+            porPuntos = pintarPuntos();
+          $('#cajaPapel').hidden = !piezas.length && !porPuntos;
+          $('#papelTabla').hidden = !piezas.length;
+          const como =
+            esPlato() && !esVestido()
+              ? 'Dibujá un ángulo recto y trazá los dos arcos con un hilo, desde la esquina.'
+              : esSector() || esPlato()
+                ? 'Prolongá la línea del centro hacia arriba y marcá ahí un punto: desde él, trazá los dos arcos con un hilo. Después marcá los anchos, en línea recta desde el centro, y uní las dos marcas para el costado.'
+                : esFruncida()
+                  ? 'Es un rectángulo.'
+                  : gajos()
+                    ? 'Trazá la línea del medio y repartí cada ancho, mitad de cada lado. De la cintura a la cadera, el costado va en curva suave; de la cadera al ruedo, en línea recta. El ruedo va en curva suave.'
+                    : `${esVestido() ? 'Los anchos se miden desde el centro y las alturas, desde la cintura, que es recta.' : 'Los anchos se miden desde el centro y las alturas, desde el punto más alto de la cintura, que es el costado. La cintura va en curva suave.'} ${conElastico() ? 'El costado va en línea recta.' : 'De la cintura a la cadera, el costado va en curva suave; de la cadera al ruedo, en línea recta.'}${piezas.some((p) => p.pinzas.length) ? ' La pinza va a escuadra de la recta que une los dos extremos de la cintura, y su lugar se mide sobre esa recta.' : ''}`;
           $('#papelNota').textContent =
             `${como} Son medidas sin margen de costura: sumalo al final, por fuera de las líneas${piezas.some((p) => p.f) ? ', salvo en el doblez' : ''}.`;
           const nombres = [...new Set(piezas.flatMap((p) => p.papel.map(([n]) => n)))];
@@ -5198,6 +5427,7 @@
         // Rehace el molde sin tocar el formulario, para no perder el campo en el que se está escribiendo
         function actualizar() {
           pintarLargo(true);
+          pintarBolsillo(true);
           pintarTajo(true);
           dibujar();
           instrucciones();
@@ -5377,7 +5607,7 @@
         $('#prenda').addEventListener('change', (e) => {
           S.prenda = e.target.value;
           // El tajo y los largos escritos a mano son de cada prenda
-          S.largoPrenda = S.largoTajo = S.largoManga = S.anchoTirante = null;
+          S.largoPrenda = S.largoTajo = S.largoManga = S.anchoTirante = S.largoBolsillo = S.anchoBolsillo = null;
           delete S.op.tajo;
           ajustarTela();
           render();
@@ -5406,6 +5636,14 @@
           pintarTajo(true);
           dibujar();
         });
+        for (const k of ['largoBolsillo', 'anchoBolsillo']) {
+          $('#' + k).addEventListener('input', (e) => {
+            S[k] = parseFloat(e.target.value) || null;
+            pintarBolsillo(true);
+            dibujar();
+          });
+          $('#' + k).addEventListener('change', render);
+        }
         $('#largoTajo').addEventListener('change', () => {
           pintarTajo();
           actualizar();
@@ -5728,7 +5966,7 @@
           S.op = {};
           document.querySelectorAll('#dOpciones select').forEach((s) => (S.op[s.dataset.op] = s.value));
           S.largoTajo = aLargoTajo($('#dLargoTajo').value);
-          S.largoPrenda = S.largoManga = S.anchoTirante = null;
+          S.largoPrenda = S.largoManga = S.anchoTirante = S.largoBolsillo = S.anchoBolsillo = null;
           S.persona = $('#dPersona').value;
           cargar();
           ajustarTela();
@@ -5785,13 +6023,19 @@
         }
         // Lo elegido en el formulario, como se ve en pantalla, con el aviso de los valores que el molde no usa
         function opcionesElegidas() {
+          const avisoDe = (c) => {
+            // En los campos de a dos, el aviso está debajo del par
+            const nota =
+              c.nextElementSibling ?? c.parentElement.nextElementSibling ?? c.closest('.opts')?.nextElementSibling;
+            return nota?.matches('.falta') ? nota.textContent : '';
+          };
           return [...document.querySelectorAll('#form label')]
             .map((l) => [l, document.getElementById(l.htmlFor)])
             .filter(([, c]) => c.id !== 'persona' && c.value && !c.closest('[hidden]'))
             .map(([l, c]) => ({
               n: l.textContent,
               v: c.selectedOptions ? c.selectedOptions[0].text : c.value.replace('.', ','),
-              aviso: c.nextElementSibling?.matches('.falta') ? c.nextElementSibling.textContent : '',
+              aviso: avisoDe(c),
             }));
         }
         const A4 = [595, 842];
@@ -5810,6 +6054,12 @@
             ancho,
             alto,
             ordenes,
+            linea(puntos, { c = 'ink', grosor = 1, guiones = '' } = {}) {
+              const xy = puntos.map(([x, y]) => `${x.toFixed(2)} ${(alto - y).toFixed(2)}`);
+              ordenes.push(
+                `q ${rgb(c).join(' ')} RG ${grosor} w [${guiones}] 0 d ${xy[0]} m ${xy.slice(1).join(' l ')} l S Q`,
+              );
+            },
             // Escribe en uno o más renglones y devuelve la y del último
             texto(x, y, s, { tam = 10, negrita = false, c = 'ink', max = ancho - x - 40 } = {}) {
               regla.font = `${negrita ? 'bold ' : ''}${tam}px Helvetica, Arial, sans-serif`;
@@ -5903,11 +6153,11 @@
             },
             item = (marca, t, x, c) => fila([40, marca, { negrita: true, c }], [x, t]);
           nueva();
-          if (!$('#cajaPapel').hidden) {
-            seccion('Para pasarlo a papel');
+          if (!$('#cajaPapel').hidden) seccion('Para pasarlo a papel');
+          if (!$('#papelTabla').hidden) {
             fila([40, $('#papelNota').textContent]);
             document
-              .querySelectorAll('#cajaPapel tr')
+              .querySelectorAll('#papelTabla tr')
               .forEach((tr, i) =>
                 fila(
                   ...[...tr.cells].map((td, j) => [
@@ -5917,6 +6167,54 @@
                   ]),
                 ),
               );
+          }
+          const piezas = piezasPorPuntos();
+          if (piezas.length) fila([40, $('#puntosNota').textContent]);
+          for (const d of piezas) {
+            // Dibujo a la izquierda y tabla a la derecha. Cada pieza va entera en una hoja
+            const k = Math.min(170 / d.w, 300 / d.h),
+              filas = filasPuntos(d);
+            if (y + 70 + Math.max(d.h * k, (filas.length + 1) * 14) > A4[1] - 40) nueva();
+            const p = paginas.at(-1);
+            y = p.texto(40, y + 28, d.n, { tam: 12, negrita: true });
+            y = p.texto(40, y + 15, `Rectángulo de ${fmt(d.w)} x ${fmt(d.h)} cm. Cortar ${d.c}. ${comoPinzas(d)}`);
+            const arriba = y + 26,
+              enHoja = ([x, v]) => [56 + x * k, arriba + v * k],
+              cerrar = (Q) => [...Q, Q[0]].map(enHoja);
+            p.linea(
+              cerrar([
+                [0, 0],
+                [d.w, 0],
+                [d.w, d.h],
+                [0, d.h],
+              ]),
+              { c: 'muted', grosor: 0.5, guiones: '3 3' },
+            );
+            p.linea(cerrar(d.P), { grosor: 1.2 });
+            for (const ns of d.pinzas)
+              p.linea(
+                ns.map((n) => enHoja([d.puntos[n - 1].x, d.puntos[n - 1].y])),
+                { c: 'pinza' },
+              );
+            d.puntos.forEach((o, i) => {
+              const [px, py] = enHoja([o.x, o.y]),
+                [x, v] = enHoja(lugarNumero(d, i, 9 / k)),
+                t = String(i + 1);
+              p.linea(
+                [
+                  [px - 0.1, py],
+                  [px + 0.1, py],
+                ],
+                { c: 'acc', grosor: 3 },
+              );
+              p.texto(x - t.length * 2.2, v + 2.8, t, { tam: 8, negrita: true, c: 'acc-text' });
+            });
+            [CABEZA_PUNTOS, ...filas].forEach((f, i) =>
+              f.forEach((t, j) =>
+                p.texto([260, 300, 385, 450][j], arriba + i * 14, t, { tam: 9, negrita: !i || !j, max: 200 }),
+              ),
+            );
+            y = arriba + Math.max(d.h * k + 10, filas.length * 14);
           }
           seccion('Antes de coser');
           const valores = textos('#antes dd');
@@ -6045,6 +6343,8 @@
               largoPrenda: S.largoPrenda,
               largoManga: S.largoManga,
               anchoTirante: S.anchoTirante,
+              largoBolsillo: S.largoBolsillo,
+              anchoBolsillo: S.anchoBolsillo,
               holgura: S.holgura,
             }));
         }
@@ -6062,6 +6362,8 @@
           if (d.largoPrenda > 0) S.largoPrenda = d.largoPrenda;
           if (d.largoManga > 0) S.largoManga = d.largoManga;
           if (d.anchoTirante > 0) S.anchoTirante = d.anchoTirante;
+          if (d.largoBolsillo > 0) S.largoBolsillo = d.largoBolsillo;
+          if (d.anchoBolsillo > 0) S.anchoBolsillo = d.anchoBolsillo;
           if (d.holgura >= 0 && d.holgura <= 10) S.holgura = d.holgura;
           cargar();
           pintarAuth();

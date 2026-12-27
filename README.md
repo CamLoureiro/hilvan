@@ -41,7 +41,7 @@ Solo se pueden subir con sesión iniciada. Se preparan en el navegador y se desc
 
 ## Guardar diseños
 
-"Guardar diseño" arma un PDF en el navegador, con las medidas, las opciones elegidas, el molde y las instrucciones (materiales, orden de costura y consejos). En la falda suma las medidas para trazar el molde a mano. Es un registro del diseño: no está en escala real y no reemplaza a la impresión del molde.
+"Guardar diseño" arma un PDF en el navegador, con las medidas, las opciones elegidas, el molde y las instrucciones (materiales, orden de costura y consejos). Suma las medidas para trazar cada pieza a mano. Es un registro del diseño: no está en escala real y no reemplaza a la impresión del molde.
 
 - Con sesión iniciada, cada vez se elige entre descargarlo o guardarlo en la carpeta "Prendas" de Drive (mismo permiso `drive.file` que las fotos). En el modo demo solo se descarga.
 - El PDF tiene medidas personales: no subirlo a este repo.
