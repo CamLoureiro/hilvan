@@ -660,6 +660,12 @@
                   grid-template-columns: minmax(0, 1fr);
                 }
               }
+              .papel {
+                grid-column: 1 / -1;
+              }
+              .papel[hidden] {
+                display: none;
+              }
               .kv {
                 display: grid;
                 grid-template-columns: auto minmax(0, 1fr);
@@ -691,6 +697,14 @@
               }
             </style>
             <div class="inst">
+              <div class="card papel" id="cajaPapel">
+                <h2>Para pasarlo a papel</h2>
+                <p class="small" id="papelNota"></p>
+                <table>
+                  <thead id="papelPiezas"></thead>
+                  <tbody id="papel"></tbody>
+                </table>
+              </div>
               <div class="card">
                 <h2>Antes de coser</h2>
                 <dl class="kv" id="antes"></dl>
@@ -2262,6 +2276,11 @@
         }
 
         // Falda: método de Fragor para tejido plano (cm)
+        // Ancho, en y, de la curva del costado entre la cintura y la cadera: un punto intermedio para trazarla a mano
+        const medioCurva = (cintura, cadera, hd) => [
+          `Curva del costado: ancho a ${fmt(hd * 0.45)} cm de arriba`,
+          (cintura + cadera * 3) / 4,
+        ];
         const FORMA_FALDA = {
           // d: cuánto sale o entra el ruedo en el costado; sube: cuánto se levanta ahí
           Recta: { d: 0, sube: 0 },
@@ -2339,6 +2358,29 @@
             return {
               n: `Falda ${lado}`,
               marca,
+              cotas: { x: [0, wq], y: [0, L], tx: `Cintura ${fmt(wq)} cm` },
+              anchos: [
+                // Si el bolsillo pisa la línea de cadera, esa medida queda solo en la tabla
+                ...(marca && marca[1] < hd + 3 ? [] : [{ n: 'Cadera', y: hd, x: [0, hq] }]),
+                { n: 'Ruedo', y: L, x: [0, hq + d] },
+              ],
+              papel: [
+                [ap ? 'Ancho de cintura, con la pinza' : 'Ancho de cintura', wq],
+                ['Cuánto baja la cintura en el centro', baja],
+                ...(ap
+                  ? [
+                      ['Del centro a la mitad de la pinza', Math.hypot(wq, baja) / 2],
+                      ['Ancho de la pinza', ap],
+                      ['Largo de la pinza', del ? m.largoPinzaDel : m.largoPinzaTra],
+                    ]
+                  : []),
+                ...(wq === hq ? [] : [medioCurva(wq, hq, hd)]),
+                ['Altura de cadera, desde arriba', hd],
+                ['Ancho de cadera', hq],
+                ['Ancho de ruedo', hq + d],
+                ...(sube ? [['Cuánto sube el ruedo en el costado', sube]] : []),
+                ['Largo, desde arriba', L],
+              ],
               c: partida ? '2 en espejo' : '1 al doblez',
               P,
               f: !partida,
@@ -2376,6 +2418,10 @@
             ]),
             // Se acotan el radio y el largo, que es lo que se mide al trazarla
             cotas: { x: [0, ri], y: [ri, R], tx: `Radio ${fmt(ri)} cm` },
+            papel: [
+              ['Radio de la cintura', ri],
+              ['Radio del ruedo', R],
+            ],
           };
         }
         // Tajo de una pieza al doblez, con el centro en x = 0: al centro o en el costado que va de arriba a ruedo
@@ -2394,7 +2440,7 @@
           };
         }
         // Delantera y trasera con el centro al doblez y el costado recto (media plato, tres cuartos y fruncida)
-        function paresAlDoblez(op, P, arriba, ruedo) {
+        function paresAlDoblez(op, P, arriba, ruedo, papel) {
           const y0 = P[0][1],
             centro = P.at(-1),
             v = [ruedo[0] - arriba[0], ruedo[1] - arriba[1]],
@@ -2419,7 +2465,12 @@
               marca,
               g: [ruedo[0] * (partida ? 0.2 : 0.1), y0 + 5, centro[1] - 14],
               nt: [S.m.alturaCadera, ...(op.bolsillos === 'De costado' ? ABERTURA : [])].map(enCostado),
-              cotas: { x: [0, ruedo[0]], y: [y0, centro[1]] },
+              cotas: { x: [0, ruedo[0]], y: [y0, centro[1]], tx: `Ruedo ${fmt(ruedo[0])} cm` },
+              papel: [
+                ...papel,
+                ['Largo en el centro', centro[1] - y0],
+                ['Piquete de cadera, desde arriba por el costado', S.m.alturaCadera],
+              ],
             };
           });
         }
@@ -2437,7 +2488,12 @@
               Array.from({ length: n + 1 }, (_, i) => [rad * Math.sin((ang * i) / n), rad * Math.cos((ang * i) / n)]),
             cintura = arco(ri, 14),
             ruedo = arco(R, 20).reverse();
-          return paresAlDoblez(op, [...cintura, ...ruedo], cintura.at(-1), ruedo[0]);
+          return paresAlDoblez(op, [...cintura, ...ruedo], cintura.at(-1), ruedo[0], [
+            ['Radio de la cintura', ri],
+            ['Radio del ruedo', R],
+            ['Ancho de cintura, en línea recta', cintura.at(-1)[0]],
+            ['Ancho de ruedo, en línea recta', ruedo[0][0]],
+          ]);
         }
         // Fruncida: el doble de la cintura (una vez y media en telas gruesas), y siempre más ancha que la cadera
         const vueltaFruncida = (m) =>
@@ -2446,7 +2502,7 @@
           const w = vueltaFruncida(m) / 4,
             L = largoPrenda(),
             ruedo = [w, L];
-          return paresAlDoblez(op, [[0, 0], [w, 0], ruedo, [0, L]], [w, 0], ruedo);
+          return paresAlDoblez(op, [[0, 0], [w, 0], ruedo, [0, L]], [w, 0], ruedo, [['Ancho', w]]);
         }
         // Gajos: todos iguales, ajustados hasta la cadera. Cada costura suma 4 cm por lado en el ruedo
         const VUELO_GAJO = 4;
@@ -2466,6 +2522,20 @@
           return {
             n: 'Gajo',
             c: String(n),
+            cotas: { x: [-ci, ci], y: [0, L], tx: `Cintura ${fmt(2 * ci)} cm` },
+            anchos: [
+              { n: 'Cadera', y: hd, x: [-ca, ca] },
+              { n: 'Ruedo', y: L, x: [-ru, ru] },
+            ],
+            papel: [
+              ['Ancho de cintura', 2 * ci],
+              ...(ci === ca ? [] : [medioCurva(2 * ci, 2 * ca, hd)]),
+              ['Altura de cadera, desde arriba', hd],
+              ['Ancho de cadera', 2 * ca],
+              ['Ancho de ruedo', 2 * ru],
+              ['Cuánto sube el ruedo en los costados', 0.5],
+              ['Largo en el centro', L],
+            ],
             P,
             f: false,
             tajo: tajoListo()
@@ -4261,6 +4331,23 @@
               linea(`M${xl} ${cy0}V${cy1}M${xl - t} ${cy0}H${xl + t}M${xl - t} ${cy1}H${xl + t}`, 'alto'),
               `<text x="${xl + fs * 0.35}" y="${(cy0 + cy1) / 2}" font-size="${fs * 0.8}" font-weight="700" fill="var(--alto)" text-anchor="middle" transform="rotate(90 ${xl + fs * 0.35} ${(cy0 + cy1) / 2})">${fmt(pz.altoReal ?? cy1 - cy0)} cm</text>`,
             );
+            // Anchos a otras alturas: el de cadera lleva su línea; el de ruedo va apoyado en el borde
+            for (const { n, y, x } of pz.anchos || []) {
+              const [xa, xb] = x.map((v) => v + pz.ox),
+                Y = y + pz.oy,
+                enBorde = y === pz.h;
+              if (!enBorde)
+                g.push(
+                  `<path d="M${xa} ${Y}H${xb}" fill="none" stroke="var(--ancho)" stroke-width="1.2" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>`,
+                );
+              // El de cadera va entre la flecha del hilo recto y el costado, y se achica si no entra
+              const desde = enBorde ? xa : pz.g[0] + pz.ox + fs * 0.4,
+                texto = `${n} ${fmt(x[1] - x[0])} cm`,
+                tam = Math.min(fs * 0.72, (xb - desde - fs * 0.4) / (texto.length * 0.56));
+              g.push(
+                `<text x="${(desde + xb) / 2}" y="${enBorde ? Y - fs * 0.6 : Y + fs * 0.9}" font-size="${tam}" font-weight="700" fill="var(--ancho)" text-anchor="middle">${texto}</text>`,
+              );
+            }
             if (pz.tajo) {
               // Largo del tajo en verde, del lado de adentro, y nombre de la vista
               const { a: ta, b: tb, n: tn } = pz.tajo,
@@ -4382,6 +4469,13 @@
             const pisaPinza = (y) => {
               // El lugar del bolsillo tampoco se pisa
               if (pz.marca && y - fs < pz.marca[1] + pz.marca[3] && y + fs * 1.4 > pz.marca[1]) return true;
+              // Ni los anchos de cadera y de ruedo, con su texto
+              if (
+                (pz.anchos || []).some(
+                  (a) => y - fs < a.y + fs * 1.1 && y + fs * 1.4 > a.y - fs * (a.y === pz.h ? 1.4 : 0.2),
+                )
+              )
+                return true;
               const d = (pz.pinzas || []).flat().map((p) => p[1]);
               return d.length && y - fs < Math.max(...d) && y + fs * 1.4 > Math.min(...d);
             };
@@ -5003,7 +5097,35 @@
           }
           return c;
         }
+        // Medidas para trazar la falda a mano, con una columna por pieza. Las otras prendas todavía no las tienen
+        function pintarPapel() {
+          const piezas = S.prenda === 'falda' ? trazar().filter((p) => p.papel) : [];
+          $('#cajaPapel').hidden = !piezas.length;
+          const como = esPlato()
+            ? 'Dibujá un ángulo recto y trazá los dos arcos con un hilo, desde la esquina.'
+            : esSector()
+              ? 'Prolongá la línea del centro hacia arriba y marcá ahí un punto: desde él, trazá los dos arcos con un hilo. Después marcá los anchos, en línea recta desde el centro, y uní las dos marcas para el costado.'
+              : esFruncida()
+                ? 'Es un rectángulo.'
+                : gajos()
+                  ? 'Trazá la línea del medio y repartí cada ancho, mitad de cada lado. De la cintura a la cadera, el costado va en curva suave; de la cadera al ruedo, en línea recta. El ruedo va en curva suave.'
+                  : `Los anchos se miden desde el centro y las alturas, desde el punto más alto de la cintura, que es el costado. La cintura va en curva suave. ${conElastico() ? 'El' : 'De la cintura a la cadera, el costado también; de la cadera al ruedo, el'} costado va en línea recta.${piezas.some((p) => p.pinzas.length) ? ' La pinza va a escuadra de la recta que une los dos extremos de la cintura, y su lugar se mide sobre esa recta.' : ''}`;
+          $('#papelNota').textContent =
+            `${como} Son medidas sin margen de costura: sumalo al final, por fuera de las líneas${piezas.some((p) => p.f) ? ', salvo en el doblez' : ''}.`;
+          const nombres = [...new Set(piezas.flatMap((p) => p.papel.map(([n]) => n)))];
+          $('#papelPiezas').innerHTML = `<tr><th>Medida</th>${piezas.map((p) => `<th>${p.n}</th>`).join('')}</tr>`;
+          $('#papel').innerHTML = nombres
+            .map((n) => {
+              const celdas = piezas.map((p) => {
+                const fila = p.papel.find((f) => f[0] === n);
+                return `<td>${fila ? `${fmt(fila[1])} cm` : 'No lleva'}</td>`;
+              });
+              return `<tr><td>${n}</td>${celdas.join('')}</tr>`;
+            })
+            .join('');
+        }
         function instrucciones() {
+          pintarPapel();
           const t = tela();
           $('#antes').innerHTML = [
             ['Puntada', t.pu],
@@ -5750,7 +5872,7 @@
           );
           return new Blob(partes, { type: 'application/pdf' });
         }
-        // "Antes de coser", el orden de costura y los consejos, como se ven debajo del molde, en las hojas que hagan falta
+        // "Para pasarlo a papel", "Antes de coser", el orden de costura y los consejos, como se ven debajo del molde, en las hojas que hagan falta
         function paginasInstrucciones(titulo) {
           const paginas = [],
             textos = (sel) => [...document.querySelectorAll(sel)].map((n) => n.textContent);
@@ -5765,13 +5887,10 @@
               if (y > A4[1] - 130) nueva();
               y = paginas.at(-1).texto(40, y + 32, t, { tam: 14, negrita: true });
             },
-            // Una marca y su texto al costado. Si no entra en la hoja, pasa entero a la siguiente
-            item = (marca, t, x, c) => {
-              const escribir = () => {
-                  const p = paginas.at(-1);
-                  p.texto(40, y + 19, marca, { negrita: true, c });
-                  return p.texto(x, y + 19, t);
-                },
+            // Una fila de textos, cada uno con su x. Si no entra en la hoja, pasa entera a la siguiente
+            fila = (...columnas) => {
+              const escribir = () =>
+                  Math.max(...columnas.map(([x, t, opciones]) => paginas.at(-1).texto(x, y + 19, t, opciones))),
                 { ordenes } = paginas.at(-1),
                 antes = ordenes.length;
               let fin = escribir();
@@ -5781,8 +5900,24 @@
                 fin = escribir();
               }
               y = fin;
-            };
+            },
+            item = (marca, t, x, c) => fila([40, marca, { negrita: true, c }], [x, t]);
           nueva();
+          if (!$('#cajaPapel').hidden) {
+            seccion('Para pasarlo a papel');
+            fila([40, $('#papelNota').textContent]);
+            document
+              .querySelectorAll('#cajaPapel tr')
+              .forEach((tr, i) =>
+                fila(
+                  ...[...tr.cells].map((td, j) => [
+                    j ? 230 + j * 100 : 40,
+                    td.textContent,
+                    { negrita: !i || j > 0, max: j ? 95 : 280, c: i && j ? 'ancho' : 'ink' },
+                  ]),
+                ),
+              );
+          }
           seccion('Antes de coser');
           const valores = textos('#antes dd');
           textos('#antes dt').forEach((n, i) => item(n, valores[i], 120));
