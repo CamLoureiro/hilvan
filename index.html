@@ -948,9 +948,9 @@
               alcanza a los archivos que crea Hilván.
             </li>
             <li>
-              “Guardar diseño” arma un PDF con las medidas y el molde en tu dispositivo. Según lo que elijas, se
-              descarga o va a la carpeta “Prendas” de tu Drive. En el modo demo solo se descarga, con las medidas
-              inventadas.
+              “Guardar diseño” arma un PDF con las medidas, el molde y las instrucciones en tu dispositivo. Según lo que
+              elijas, se descarga o va a la carpeta “Prendas” de tu Drive. En el modo demo solo se descarga, con las
+              medidas inventadas.
             </li>
             <li>Los trazados de la falda y la remera siguen el método del curso de Fragor Atelier.</li>
           </ul>
@@ -5616,7 +5616,7 @@
         });
 
         // ---------- Guardar diseño en PDF ----------
-        // El PDF es un registro (medidas, opciones y molde), sin escala real. Se arma a mano para no sumar una librería.
+        // El PDF es un registro (medidas, opciones, molde e instrucciones), sin escala real. Se arma a mano para no sumar una librería.
         const color = (nombre) => getComputedStyle(document.documentElement).getPropertyValue(`--${nombre}`).trim();
         // Copia del molde como SVG independiente de la página: colores fijos y trazos en las unidades del dibujo
         function copiarMolde() {
@@ -5749,11 +5749,54 @@
           );
           return new Blob(partes, { type: 'application/pdf' });
         }
+        // "Antes de coser", el orden de costura y los consejos, como se ven debajo del molde, en las hojas que hagan falta
+        function paginasInstrucciones(titulo) {
+          const paginas = [],
+            textos = (sel) => [...document.querySelectorAll(sel)].map((n) => n.textContent);
+          let y = 0;
+          const nueva = () => {
+              const p = pagina(A4);
+              paginas.push(p);
+              y = p.texto(40, 44, titulo, { tam: 14, negrita: true });
+            },
+            // Título de la sección, siempre con lugar para que empiece en la misma hoja
+            seccion = (t) => {
+              if (y > A4[1] - 130) nueva();
+              y = paginas.at(-1).texto(40, y + 32, t, { tam: 14, negrita: true });
+            },
+            // Una marca y su texto al costado. Si no entra en la hoja, pasa entero a la siguiente
+            item = (marca, t, x, c) => {
+              const escribir = () => {
+                  const p = paginas.at(-1);
+                  p.texto(40, y + 19, marca, { negrita: true, c });
+                  return p.texto(x, y + 19, t);
+                },
+                { ordenes } = paginas.at(-1),
+                antes = ordenes.length;
+              let fin = escribir();
+              if (fin > A4[1] - 40) {
+                ordenes.length = antes;
+                nueva();
+                fin = escribir();
+              }
+              y = fin;
+            };
+          nueva();
+          seccion('Antes de coser');
+          const valores = textos('#antes dd');
+          textos('#antes dt').forEach((n, i) => item(n, valores[i], 120));
+          seccion('Orden de costura');
+          textos('#orden li').forEach((t, i) => item(`${i + 1}.`, t, 60, 'acc'));
+          seccion('Consejos');
+          textos('#consejos li').forEach((t) => item('·', t, 60, 'acc'));
+          return paginas;
+        }
         // Todo lo que depende de la pantalla se lee antes del primer await, por si el diseño cambia mientras se guarda
         async function crearPDF() {
           const titulo = $('#titulo').textContent,
             hoy = new Date(),
             svg = copiarMolde(),
+            instrucciones = paginasInstrucciones(titulo),
             p1 = pagina(A4);
           p1.texto(40, 52, 'Hilván', { tam: 14, negrita: true, c: 'acc' });
           let y = p1.texto(40, 80, titulo, { tam: 20, negrita: true });
@@ -5794,7 +5837,7 @@
           );
           return {
             nombre: `${titulo.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} ${hoy.toLocaleDateString('sv')}.pdf`,
-            blob: escribirPDF([p1, p2], img),
+            blob: escribirPDF([p1, p2, ...instrucciones], img),
           };
         }
         function descargar({ nombre, blob }) {
