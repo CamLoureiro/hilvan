@@ -2792,7 +2792,7 @@
         // Cuánto baja el borde de arriba desde la cintura
         const bajaTiro = () => ({ Alto: 0, Medio: 4, Bajo: 8 })[S.op.tiro];
         // La baggy lleva el tiro 2 cm más hondo. La mom y la baggy, además, van más sueltas en la cadera (cm por cuarto)
-        const extraCadera = () => ({ Mom: 1, Baggy: 3 })[S.op.pierna] || 0;
+        const extraCadera = () => ({ Mom: 1, Baggy: 2 })[S.op.pierna] || 0;
         const alturaTiro = (m) => m.tiro + (S.op.pierna === 'Baggy' ? 2 : 0);
         // Línea de rodilla: a la mitad entre el tiro y el ruedo del largo completo
         const alturaRodilla = (m) => (m.tiro + m.largoPantalon) / 2;
@@ -2894,8 +2894,8 @@
               ],
               Mom: () => [segun(m.cadera * 0.53), segun(m.cadera * 0.43)],
               Baggy: () => [
-                [-1, recta[1] + 2],
-                [0, recta[1] + 1.5],
+                [0, recta[1] + 1],
+                [1, recta[1]],
               ],
             }[op.pierna](),
             enEntrepierna = op.tajo === 'En la entrepierna';
