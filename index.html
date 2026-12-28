@@ -6,7 +6,7 @@
     <title>Hilván · Moldes a medida (prototipo)</title>
     <meta
       name="claude:search"
-      content="Prototipo de Hilván, una web que dibuja moldes de costura a medida. Se elige para quién es, la prenda, sus opciones y la tela, y la página dibuja el molde con margen de costura, hilo recto, pinzas y piquetes, junto con instrucciones de costura. Diseño blanco con acento rosa oscuro, acceso con Google para leer perfiles de medidas y modo demo. Incluye guía de telas, agujas e hilos, guía para tomar medidas y, con sesión iniciada, subida de fotos y videos de una prenda."
+      content="Prototipo de Hilván, una web que dibuja moldes de costura a medida. Se elige para quién es, la prenda, sus opciones y la tela, y la página dibuja el molde con margen de costura, hilo recto, pinzas y piquetes, junto con instrucciones de costura. Diseño blanco con acento rosa oscuro, acceso con Google para leer perfiles de medidas y modo demo. Incluye guía de telas, agujas e hilos, guía para tomar medidas y, con sesión iniciada, subida de fotos y videos de una prenda. En el celular, las secciones se pliegan, el molde se ve de a una pieza y el menú va abajo."
     />
     <style>
       /* Tokens de marca Hilván: siempre modo claro */
@@ -238,7 +238,6 @@
         <button role="tab" data-tab="foto" aria-selected="false">Desde fotos o video</button>
         <button role="tab" data-tab="medir" aria-selected="false">Cómo medir</button>
         <button role="tab" data-tab="telas" aria-selected="false">Telas, agujas e hilos</button>
-        <button role="tab" data-tab="privacidad" aria-selected="false">Privacidad</button>
       </nav>
     </header>
 
@@ -373,103 +372,356 @@
         font-weight: 700;
       }
     </style>
+    <style>
+      .columna {
+        display: grid;
+        gap: 20px;
+      }
+      .card .cab {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ink);
+        font-size: 18px;
+        font-weight: 700;
+        text-align: start;
+        cursor: default;
+      }
+      .stage .cab {
+        padding: 14px 16px 0;
+      }
+      .resumen,
+      .ver,
+      #todas,
+      .elegir,
+      .subguias,
+      .menu {
+        display: none;
+      }
+      .falta-red {
+        padding: 6px 16px 16px;
+        background: var(--accbg);
+      }
+      .falta-red[hidden] {
+        display: none;
+      }
+      .pie {
+        padding-bottom: 24px;
+      }
+      /* Celular: secciones plegadas, de a una pieza y menú abajo. El ancho es el mismo que usa "celu" en el script */
+      @media (max-width: 700px) {
+        nav.tabs,
+        .badge,
+        .hero p,
+        .hero.otra-seccion,
+        #piezas {
+          display: none;
+        }
+        .top {
+          flex-wrap: nowrap;
+          padding-block: 10px 4px;
+        }
+        .auth {
+          justify-content: flex-end;
+        }
+        .top .pill {
+          padding: 4px 9px;
+          font-size: 13px;
+        }
+        .top .btn {
+          padding: 0 12px;
+          font-size: 14px;
+        }
+        .hero h1 {
+          font-size: 22px;
+        }
+        main.wrap {
+          padding: 0 0 16px;
+        }
+        .panel:not(#p-molde) {
+          padding: 16px;
+        }
+        .grid,
+        .columna,
+        .columna .inst {
+          gap: 0;
+        }
+        .sec {
+          border-width: 1px 0 0;
+          border-radius: 0;
+          padding: 0;
+        }
+        .sec h2 {
+          margin: 0;
+        }
+        .card .cab,
+        .stage .cab {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-content: center;
+          align-items: center;
+          gap: 2px 12px;
+          min-height: 56px;
+          padding: 12px 16px;
+          font-size: 17px;
+          line-height: 1.3;
+          cursor: pointer;
+        }
+        .cab::after {
+          content: '';
+          grid-area: 1 / 2 / span 2;
+          width: 9px;
+          height: 9px;
+          margin: 0 4px 4px;
+          border: solid var(--acc-text);
+          border-width: 0 2px 2px 0;
+          rotate: 45deg;
+        }
+        .cab[aria-expanded='true']::after {
+          margin: 4px 4px 0;
+          rotate: 225deg;
+        }
+        .cab[aria-expanded='false'] .resumen:not(:empty) {
+          display: block;
+          grid-column: 1;
+          font-size: 14px;
+          font-weight: 400;
+          color: var(--muted);
+        }
+        .cuerpo {
+          padding: 0 16px 16px;
+        }
+        .stage .cuerpo {
+          display: flex;
+          flex-direction: column;
+          padding: 0;
+        }
+        .sec h2:has([aria-expanded='false']) + .cuerpo {
+          display: none;
+        }
+        .ver {
+          display: flex;
+          justify-content: center;
+          width: 100%;
+          margin-top: 16px;
+        }
+        .stage .stagehead {
+          border: 0;
+          padding-top: 0;
+        }
+        .stagehead h3 {
+          flex-basis: 100%;
+          font-size: 15px;
+          font-weight: 400;
+          color: var(--muted);
+        }
+        .stage #leyenda {
+          order: 1;
+          border-bottom: 0;
+          border-top: 1px solid var(--line);
+        }
+        .elegir:not([hidden]) {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          padding: 4px 16px 12px;
+        }
+        .elegir button,
+        .subguias button {
+          min-height: 44px;
+          padding: 4px 14px;
+          border: 1px solid var(--line);
+          border-radius: 99px;
+          background: var(--bg);
+          font-size: 14px;
+        }
+        .elegir [aria-pressed='true'],
+        .subguias [aria-current] {
+          border-color: var(--acc);
+          background: var(--accbg);
+          color: var(--acc-text);
+          font-weight: 700;
+        }
+        .stage #svg {
+          min-height: 0;
+          max-height: 76vh;
+        }
+        #todas:not([hidden]) {
+          display: block;
+        }
+        .meas:not(.todas) .extra {
+          display: none;
+        }
+        .subguias:not([hidden]) {
+          display: flex;
+          gap: 8px;
+          padding-block: 12px 0;
+        }
+        .pie {
+          padding-bottom: calc(80px + env(safe-area-inset-bottom));
+          text-align: center;
+        }
+        .menu {
+          position: fixed;
+          inset: auto 0 0;
+          z-index: 5;
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          padding-bottom: env(safe-area-inset-bottom);
+          border-top: 1px solid var(--line);
+          background: var(--bg);
+        }
+        .menu button {
+          display: grid;
+          justify-items: center;
+          gap: 2px;
+          padding: 7px 0 8px;
+          border: 0;
+          border-top: 3px solid transparent;
+          background: none;
+          color: var(--ink);
+          font-size: 14px;
+          line-height: 1.2;
+        }
+        .menu [aria-current] {
+          border-top-color: var(--acc);
+          background: var(--accbg);
+          color: var(--acc-text);
+          font-weight: 700;
+        }
+        .menu svg {
+          width: 28px;
+          height: 28px;
+          fill: none;
+          stroke: currentcolor;
+          stroke-width: 2;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+      }
+    </style>
+    <div class="wrap subguias" role="group" aria-label="Guías" hidden>
+      <button type="button" data-tab="medir">Cómo medir</button>
+      <button type="button" data-tab="telas">Telas, agujas e hilos</button>
+    </div>
     <main class="wrap">
       <section class="panel" id="p-molde">
         <div class="grid">
-          <form class="card" id="form" onsubmit="return false;">
-            <h2>Tu molde</h2>
-            <label for="persona">¿Para quién es?</label>
-            <select id="persona"></select>
-            <p class="note" id="personaNota"></p>
+          <div class="columna">
+            <section class="card sec" data-sec="datos">
+              <h2>
+                <button class="cab" type="button" aria-expanded="true" aria-controls="c-datos">
+                  <span>Tu molde</span><span class="resumen" id="r-datos"></span>
+                </button>
+              </h2>
+              <div class="cuerpo" id="c-datos">
+                <label for="persona">¿Para quién es?</label>
+                <select id="persona"></select>
+                <p class="note" id="personaNota"></p>
 
-            <label for="prenda">Prenda</label>
-            <select id="prenda">
-              <option value="falda">Falda</option>
-              <option value="remera">Remera</option>
-              <option value="vestido">Vestido</option>
-              <option value="pantalon">Pantalón</option>
-            </select>
+                <label for="prenda">Prenda</label>
+                <select id="prenda">
+                  <option value="falda">Falda</option>
+                  <option value="remera">Remera</option>
+                  <option value="vestido">Vestido</option>
+                  <option value="pantalon">Pantalón</option>
+                </select>
 
-            <label for="tela">Tela</label>
-            <select id="tela"></select>
-            <p class="note" id="telaNota"></p>
-            <div id="bloqueHolgura" hidden>
-              <label for="holgura">Holgura por cuarto (cm)</label>
-              <input type="number" id="holgura" min="0" max="10" step="0.5" inputmode="decimal" />
-              <p class="note" id="holguraNota"></p>
-              <p class="note" id="holguraReco"></p>
-            </div>
-            <div class="punto" id="punto" hidden>
-              <label for="estira">¿Hasta dónde llegan 10 cm de tela estirada? (cm, opcional)</label>
-              <input type="number" id="estira" min="10" max="30" step="0.1" inputmode="decimal" />
-              <p class="note" id="estiraNota"></p>
-              <p class="reco" id="recomendacion" hidden></p>
-              <label for="reduccion">% de Reducción elegido</label>
-              <input type="number" id="reduccion" min="0" max="30" step="0.5" inputmode="decimal" />
-              <p class="note" id="reduccionNota"></p>
-              <details>
-                <summary>Cómo medir la tela</summary>
-                <ol class="tips">
-                  <li>Marcá dos puntos separados por 10 cm, a lo ancho de la tela y lejos del borde.</li>
-                  <li>Estirá sin forzar ni deformar, y medí hasta dónde llega.</li>
-                  <li>Buscá la elasticidad en la tabla y escribí la reducción que elijas.</li>
-                </ol>
-                <p class="note">
-                  La elasticidad es cuánto estira la tela. La reducción es cuánto más chico se hace el molde. Son
-                  números distintos. Si la tela no vuelve a 10 cm al soltarla, restá menos.
-                </p>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Elasticidad</th>
-                      <th>Reducción orientativa</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tablaReduccion"></tbody>
-                </table>
-              </details>
-            </div>
-
-            <div class="opts" id="opciones"></div>
-            <div id="bloqueManga" hidden>
-              <label for="valorManga" id="mangaTitulo"></label>
-              <input type="number" id="valorManga" min="0.5" inputmode="decimal" />
-              <p class="note" id="mangaNota"></p>
-            </div>
-            <div id="bloqueLargo">
-              <label for="largoPrenda" id="largoTitulo"></label>
-              <input type="number" id="largoPrenda" min="1" step="0.5" inputmode="decimal" />
-              <p class="note" id="largoNota"></p>
-            </div>
-            <div id="bloqueBolsillo" hidden>
-              <div class="opts">
-                <div>
-                  <label for="largoBolsillo">Largo del bolsillo (cm)</label>
-                  <input type="number" id="largoBolsillo" min="12" step="0.5" inputmode="decimal" />
+                <label for="tela">Tela</label>
+                <select id="tela"></select>
+                <p class="note" id="telaNota"></p>
+                <div id="bloqueHolgura" hidden>
+                  <label for="holgura">Holgura por cuarto (cm)</label>
+                  <input type="number" id="holgura" min="0" max="10" step="0.5" inputmode="decimal" />
+                  <p class="note" id="holguraNota"></p>
+                  <p class="note" id="holguraReco"></p>
                 </div>
-                <div>
-                  <label for="anchoBolsillo">Ancho del bolsillo (cm)</label>
-                  <input type="number" id="anchoBolsillo" min="8" max="25" step="0.5" inputmode="decimal" />
+                <div class="opts" id="opciones"></div>
+                <div id="bloqueManga" hidden>
+                  <label for="valorManga" id="mangaTitulo"></label>
+                  <input type="number" id="valorManga" min="0.5" inputmode="decimal" />
+                  <p class="note" id="mangaNota"></p>
                 </div>
+                <div id="bloqueLargo">
+                  <label for="largoPrenda" id="largoTitulo"></label>
+                  <input type="number" id="largoPrenda" min="1" step="0.5" inputmode="decimal" />
+                  <p class="note" id="largoNota"></p>
+                </div>
+                <div id="bloqueBolsillo" hidden>
+                  <div class="opts">
+                    <div>
+                      <label for="largoBolsillo">Largo del bolsillo (cm)</label>
+                      <input type="number" id="largoBolsillo" min="12" step="0.5" inputmode="decimal" />
+                    </div>
+                    <div>
+                      <label for="anchoBolsillo">Ancho del bolsillo (cm)</label>
+                      <input type="number" id="anchoBolsillo" min="8" max="25" step="0.5" inputmode="decimal" />
+                    </div>
+                  </div>
+                  <p class="note" id="bolsilloNota"></p>
+                </div>
+                <div id="tajo" hidden>
+                  <label for="largoTajo">Largo del tajo (cm)</label>
+                  <input type="number" id="largoTajo" min="1" step="0.5" inputmode="decimal" />
+                  <p class="note" id="tajoNota"></p>
+                </div>
+
+                <button class="btn solid ver" type="button">Ver molde</button>
               </div>
-              <p class="note" id="bolsilloNota"></p>
-            </div>
-            <div id="tajo" hidden>
-              <label for="largoTajo">Largo del tajo (cm)</label>
-              <input type="number" id="largoTajo" min="1" step="0.5" inputmode="decimal" />
-              <p class="note" id="tajoNota"></p>
-            </div>
+            </section>
+            <section class="card sec" data-sec="medidas">
+              <h2>
+                <button class="cab" type="button" aria-expanded="true" aria-controls="c-medidas">
+                  <span>Tus medidas</span><span class="resumen" id="r-medidas"></span>
+                </button>
+              </h2>
+              <div class="cuerpo" id="c-medidas">
+                <div class="punto" id="punto" hidden>
+                  <label for="estira">¿Hasta dónde llegan 10 cm de tela estirada? (cm, opcional)</label>
+                  <input type="number" id="estira" min="10" max="30" step="0.1" inputmode="decimal" />
+                  <p class="note" id="estiraNota"></p>
+                  <p class="reco" id="recomendacion" hidden></p>
+                  <label for="reduccion">% de Reducción elegido</label>
+                  <input type="number" id="reduccion" min="0" max="30" step="0.5" inputmode="decimal" />
+                  <p class="note" id="reduccionNota"></p>
+                  <details>
+                    <summary>Cómo medir la tela</summary>
+                    <ol class="tips">
+                      <li>Marcá dos puntos separados por 10 cm, a lo ancho de la tela y lejos del borde.</li>
+                      <li>Estirá sin forzar ni deformar, y medí hasta dónde llega.</li>
+                      <li>Buscá la elasticidad en la tabla y escribí la reducción que elijas.</li>
+                    </ol>
+                    <p class="note">
+                      La elasticidad es cuánto estira la tela. La reducción es cuánto más chico se hace el molde. Son
+                      números distintos. Si la tela no vuelve a 10 cm al soltarla, restá menos.
+                    </p>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Elasticidad</th>
+                          <th>Reducción orientativa</th>
+                        </tr>
+                      </thead>
+                      <tbody id="tablaReduccion"></tbody>
+                    </table>
+                  </details>
+                </div>
 
-            <h3>Medidas (cm)</h3>
-            <div class="meas" id="medidas"></div>
-            <p class="note">
-              <span class="tag" style="margin: 0">Estimada</span> = faltaba en el perfil y la calculó la web. Podés
-              reemplazarla.
-            </p>
-            <button class="link" type="button" id="recargar">Volver a cargar las medidas del perfil</button>
-          </form>
+                <div class="meas" id="medidas"></div>
+                <button class="link" type="button" id="todas" aria-expanded="false" aria-controls="medidas"></button>
+                <p class="note">
+                  <span class="tag" style="margin: 0">Estimada</span> = faltaba en el perfil y la calculó la web. Podés
+                  reemplazarla.
+                </p>
+                <button class="link" type="button" id="recargar">Volver a cargar las medidas del perfil</button>
+                <button class="btn solid ver" type="button">Ver molde</button>
+              </div>
+            </section>
+          </div>
 
-          <div>
+          <div class="columna">
             <style>
               .stage {
                 padding: 0;
@@ -627,44 +879,55 @@
                 padding: 4px 10px;
               }
             </style>
-            <div class="card stage">
-              <div class="stagehead">
-                <h2 id="titulo">Molde</h2>
-                <div class="vistas" role="group" aria-label="Qué ver">
-                  <button type="button" data-vista="molde" aria-pressed="true">Molde</button>
-                  <button type="button" data-vista="dibujo" aria-pressed="false">Dibujo</button>
+            <section class="card stage sec" data-sec="molde">
+              <h2>
+                <button class="cab" type="button" aria-expanded="true" aria-controls="c-molde">
+                  <span>Molde creado</span><span class="resumen" id="r-molde"></span>
+                </button>
+              </h2>
+              <div class="cuerpo" id="c-molde">
+                <div class="stagehead">
+                  <h3 id="titulo">Molde</h3>
+                  <div class="vistas" role="group" aria-label="Qué ver">
+                    <button type="button" data-vista="molde" aria-pressed="true">Molde</button>
+                    <button type="button" data-vista="dibujo" aria-pressed="false">Dibujo</button>
+                  </div>
+                  <button class="btn solid" type="button" id="guardarDiseno">Guardar diseño</button>
                 </div>
-                <button class="btn solid" type="button" id="guardarDiseno">Guardar diseño</button>
-              </div>
-              <div class="guardado">
-                <div id="destino" role="group" aria-label="Dónde guardar el PDF" hidden>
-                  <button class="btn" type="button" data-destino="descarga">Descargar PDF</button>
-                  <button class="btn" type="button" data-destino="drive">Guardar en Drive</button>
+                <div class="guardado">
+                  <div id="destino" role="group" aria-label="Dónde guardar el PDF" hidden>
+                    <button class="btn" type="button" data-destino="descarga">Descargar PDF</button>
+                    <button class="btn" type="button" data-destino="drive">Guardar en Drive</button>
+                  </div>
+                  <p class="small" id="disenoMsg" role="status"></p>
                 </div>
-                <p class="small" id="disenoMsg" role="status"></p>
+                <div class="falta-red" id="faltaRed" hidden>
+                  <label for="reduccionMolde">Para ver el molde completo, escribí el % de reducción de la tela</label>
+                  <input type="number" id="reduccionMolde" min="0" max="30" step="0.5" inputmode="decimal" />
+                </div>
+                <div class="elegir" id="elegirPieza" role="group" aria-label="Pieza a la vista"></div>
+                <div class="legend" id="leyenda">
+                  <span><i></i>Línea de costura</span>
+                  <span><i class="d"></i>Margen de costura</span>
+                  <span><i class="g"></i>Hilo recto y doblez</span>
+                  <span><i class="p"></i>Pinzas, con su largo y su ancho</span>
+                  <span><i class="an"></i>Ancho</span>
+                  <span><i class="al"></i>Largo</span>
+                </div>
+                <div id="svgbox"><svg id="svg" role="img" aria-label="Molde dibujado"></svg></div>
+                <div id="cajaDibujo" hidden>
+                  <svg id="prendaDibujo" role="img"></svg>
+                  <p class="nota-dibujo">
+                    Cada color es una pieza, el mismo que en el molde. Las proporciones salen de tus medidas; el vuelo
+                    es aproximado.
+                  </p>
+                </div>
+                <div class="pieces" id="piezas"></div>
               </div>
-              <div class="legend" id="leyenda">
-                <span><i></i>Línea de costura</span>
-                <span><i class="d"></i>Margen de costura</span>
-                <span><i class="g"></i>Hilo recto y doblez</span>
-                <span><i class="p"></i>Pinzas, con su largo y su ancho</span>
-                <span><i class="an"></i>Ancho</span>
-                <span><i class="al"></i>Largo</span>
-              </div>
-              <div id="svgbox"><svg id="svg" role="img" aria-label="Molde dibujado"></svg></div>
-              <div id="cajaDibujo" hidden>
-                <svg id="prendaDibujo" role="img"></svg>
-                <p class="nota-dibujo">
-                  Cada color es una pieza, el mismo que en el molde. Las proporciones salen de tus medidas; el vuelo es
-                  aproximado.
-                </p>
-              </div>
-              <div class="pieces" id="piezas"></div>
-            </div>
+            </section>
 
             <style>
               .inst {
-                margin-top: 20px;
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 20px;
@@ -740,30 +1003,56 @@
               }
             </style>
             <div class="inst">
-              <div class="card papel" id="cajaPapel">
-                <h2>Para pasarlo a papel</h2>
-                <div id="papelTabla">
-                  <p class="small" id="papelNota"></p>
-                  <table>
-                    <thead id="papelPiezas"></thead>
-                    <tbody id="papel"></tbody>
-                  </table>
+              <section class="card papel sec" id="cajaPapel" data-sec="papel">
+                <h2>
+                  <button class="cab" type="button" aria-expanded="true" aria-controls="c-papel">
+                    <span>Pasarlo a papel</span>
+                  </button>
+                </h2>
+                <div class="cuerpo" id="c-papel">
+                  <div id="papelTabla">
+                    <p class="small" id="papelNota"></p>
+                    <table>
+                      <thead id="papelPiezas"></thead>
+                      <tbody id="papel"></tbody>
+                    </table>
+                  </div>
+                  <div id="papelPuntos">
+                    <p class="small" id="puntosNota"></p>
+                    <div id="puntos"></div>
+                  </div>
                 </div>
-                <div id="papelPuntos">
-                  <p class="small" id="puntosNota"></p>
-                  <div id="puntos"></div>
+              </section>
+              <section class="card sec" data-sec="antes">
+                <h2>
+                  <button class="cab" type="button" aria-expanded="true" aria-controls="c-antes">
+                    <span>Antes de coser</span>
+                  </button>
+                </h2>
+                <div class="cuerpo" id="c-antes">
+                  <dl class="kv" id="antes"></dl>
                 </div>
-              </div>
-              <div class="card">
-                <h2>Antes de coser</h2>
-                <dl class="kv" id="antes"></dl>
-                <h3>Consejos</h3>
-                <ul class="tips" id="consejos"></ul>
-              </div>
-              <div class="card">
-                <h2>Orden de costura</h2>
-                <ol class="steps" id="orden"></ol>
-              </div>
+              </section>
+              <section class="card sec" data-sec="consejos">
+                <h2>
+                  <button class="cab" type="button" aria-expanded="true" aria-controls="c-consejos">
+                    <span>Consejos</span>
+                  </button>
+                </h2>
+                <div class="cuerpo" id="c-consejos">
+                  <ul class="tips" id="consejos"></ul>
+                </div>
+              </section>
+              <section class="card papel sec" data-sec="orden">
+                <h2>
+                  <button class="cab" type="button" aria-expanded="true" aria-controls="c-orden">
+                    <span>Orden de costura</span>
+                  </button>
+                </h2>
+                <div class="cuerpo" id="c-orden">
+                  <ol class="steps" id="orden"></ol>
+                </div>
+              </section>
             </div>
           </div>
         </div>
@@ -1021,6 +1310,32 @@
         </div>
       </section>
     </main>
+    <footer class="wrap pie"><button class="link" type="button" data-tab="privacidad">Privacidad</button></footer>
+    <nav class="menu" aria-label="Menú">
+      <button type="button" data-tab="molde" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="6" cy="6.5" r="3" />
+          <circle cx="6" cy="17.5" r="3" />
+          <path d="M8.6 8 20 18M8.6 16 20 6" />
+        </svg>
+        Molde
+      </button>
+      <button type="button" data-tab="foto">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z" />
+          <circle cx="12" cy="13" r="3.5" />
+        </svg>
+        Fotos
+      </button>
+      <button type="button" data-tab="guias">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 6.5C9.5 5 6.5 5 3 5.5V18.5c3.5-.5 6.5-.5 9 1 2.5-1.5 5.5-1.5 9-1V5.5c-3.5-.5-6.5-.5-9 1zm0 0v13"
+          />
+        </svg>
+        Guías
+      </button>
+    </nav>
 
     <script>
       {
@@ -2129,10 +2444,16 @@
           pintarHolgura();
           pintarBolsillo();
           pintarTajo();
-          $('#medidas').innerHTML = ['altura', ...medidasUsadas()]
+          const usadas = ['altura', ...medidasUsadas()],
+            extra = (k) => (CLAVE.includes(k) ? '' : ' extra');
+          $('#todas').hidden = usadas.every((k) => CLAVE.includes(k));
+          $('#todas').textContent = $('#medidas').classList.contains('todas')
+            ? 'Ver solo las principales'
+            : `Ver todas (${usadas.length})`;
+          $('#medidas').innerHTML = usadas
             .map(
               (k) =>
-                `<span>${M[k].n}${S.est.has(k) ? '<span class="tag">Estimada</span>' : ''}</span><span class="${S.est.has(k) ? 'e' : ''}"><input type="number" step="0.5" min="${M[k].cero ? 0 : 1}" id="m-${k}" data-m="${k}" value="${S.m[k]}" aria-label="${M[k].n} en cm"></span>`,
+                `<span class="${extra(k)}">${M[k].n}${S.est.has(k) ? '<span class="tag">Estimada</span>' : ''}</span><span class="${S.est.has(k) ? 'e' : ''}${extra(k)}"><input type="number" step="0.5" min="${M[k].cero ? 0 : 1}" id="m-${k}" data-m="${k}" value="${S.m[k]}" aria-label="${M[k].n} en cm"></span>`,
             )
             .join('');
         }
@@ -2160,6 +2481,8 @@
           ...(esPunto() ? ['alturaAxila'] : ['talle']),
           'alturaCadera',
         ];
+        // En el celular se ven primero estas medidas
+        const CLAVE = ['altura', 'busto', 'cintura', 'cadera'];
         const SOLO_PLANO = ['torax', 'talle', 'altBusto', 'sepBusto', 'anchoEspalda'];
         const tela = () => TELAS.find((t) => t.id === S.tela);
         const telas = () => TELAS.filter((t) => !t.guia);
@@ -5168,9 +5491,22 @@
             .forEach((b) => b.setAttribute('aria-pressed', b.dataset.vista === S.vista));
         }
 
+        const celu = window.matchMedia('(max-width: 700px)');
+        // Pieza que se ve en el celular: la elegida o, si el molde ya no la tiene, la primera
+        const piezaElegida = (piezas) => piezas.find((p) => p.n === S.pieza) || piezas[0];
         function dibujar() {
           dibujarPrenda();
           const piezas = trazar();
+          $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
+          pintarResumen(piezas);
+          $('#faltaRed').hidden = !esPunto() || S.reduccion != null;
+          $('#elegirPieza').hidden = piezas.length < 2 || S.vista === 'dibujo';
+          $('#elegirPieza').innerHTML = piezas
+            .map(
+              (p) =>
+                `<button type="button" data-pieza="${esc(p.n)}" aria-pressed="${p === piezaElegida(piezas)}">${esc(p.n)}</button>`,
+            )
+            .join('');
           $('#guardarDiseno').disabled = !piezas.length;
           $('#destino').hidden = true;
           $('#disenoMsg').textContent = '';
@@ -5180,9 +5516,18 @@
             svg.innerHTML =
               '<text x="50" y="13" font-size="3.6" fill="var(--acc-text)" font-weight="700" text-anchor="middle">Escribí el % de reducción de la tela para ver el molde.</text>';
             $('#piezas').innerHTML = '';
-            $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
             return;
           }
+          dibujarMolde(celu.matches ? [piezaElegida(piezas)] : piezas);
+          $('#piezas').innerHTML = piezas
+            .map(
+              (p) =>
+                `<span class="chip"><i style="background:${tono(p.n)}"></i>${esc(p.n)} · cortar ${esc(p.c)}</span>`,
+            )
+            .join('');
+        }
+        // Con una sola pieza, el texto se agranda para leerse en el celular
+        function dibujarMolde(piezas) {
           const mg = tela().mg,
             pad = mg + 3,
             // Espacio extra arriba y a la derecha para las medidas de cada pieza
@@ -5218,7 +5563,10 @@
             W = Math.max(W, x);
           }
           const H = y + rowH + 8,
-            fs = Math.max(1.8, W / 70);
+            caja = $('#svgbox').clientWidth || 360,
+            escala = Math.min(caja / W, (window.innerHeight * 0.76) / H),
+            una = piezas.length === 1 && celu.matches,
+            fs = una ? Math.max(1.8, 17 / escala) : Math.max(1.8, W / 70);
           const T = (P, o) => P.map(([a, b]) => `${(a + o.ox).toFixed(2)},${(b + o.oy).toFixed(2)}`).join(' ');
           for (const pz of piezas) {
             let al = margen(pz.P, mg, pz.f);
@@ -5353,16 +5701,21 @@
             `<g transform="translate(3 ${H - 3})"><line x1="0" y1="0" x2="10" y2="0" stroke="var(--ink)" stroke-width="3" vector-effect="non-scaling-stroke"/><text x="11.5" y="${fs * 0.3}" font-size="${fs * 0.8}" fill="var(--muted)">10 cm</text></g>`,
           );
           const svg = $('#svg');
-          svg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
+          // Una pieza sola no necesita el aire de arriba
+          const sube = una ? Math.max(0, 9.5 - fs * 1.4) : 0;
+          svg.setAttribute('viewBox', `0 ${sube.toFixed(1)} ${W.toFixed(1)} ${(H - sube).toFixed(1)}`);
           svg.innerHTML = g.join('');
           ubicarNombres(svg, fs, piezas);
-          $('#piezas').innerHTML = piezas
-            .map(
-              (p) =>
-                `<span class="chip"><i style="background:${tono(p.n)}"></i>${esc(p.n)} · cortar ${esc(p.c)}</span>`,
-            )
-            .join('');
-          $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
+        }
+        // Lo elegido, a la vista cuando la sección está cerrada
+        function pintarResumen(piezas) {
+          const est = medidasUsadas().filter((k) => S.est.has(k)).length;
+          $('#r-datos').textContent = [perfil().n, PRENDAS[S.prenda].n, S.op.forma || S.op.pierna, tela().n]
+            .filter(Boolean)
+            .join(', ');
+          $('#r-molde').textContent =
+            esPunto() && S.reduccion == null ? 'Falta el % de reducción' : `${piezas.length} piezas`;
+          $('#r-medidas').textContent = est ? `${est} estimada${est > 1 ? 's' : ''}` : '';
         }
 
         // Bordes izquierdo y derecho de una pieza a la altura y
@@ -6690,6 +7043,15 @@
             actualizar();
           });
         }
+        // Con "change", el campo no desaparece mientras se escribe
+        $('#reduccionMolde').addEventListener('change', (e) => {
+          const v = parseFloat(e.target.value);
+          if (v >= 0 && v <= 30) {
+            S.reduccion = v;
+            e.target.value = '';
+            render();
+          }
+        });
         $('#largoTajo').addEventListener('input', (e) => {
           S.largoTajo = aLargoTajo(e.target.value);
           pintarTajo(true);
@@ -6712,7 +7074,7 @@
             S.vista = b.dataset.vista;
             mostrarVista();
             // Los nombres de las piezas se ubican midiendo el molde, y eso solo se puede con el molde a la vista
-            if (S.vista === 'molde') dibujar();
+            dibujar();
             guardar();
           }),
         );
@@ -6767,15 +7129,82 @@
           } else entrar();
         });
 
+        // "Guías" junta en el celular "Cómo medir" y "Telas, agujas e hilos"
         function abrir(tab) {
+          if (tab === 'guias') tab = 'medir';
+          const guia = tab === 'medir' || tab === 'telas';
           document
             .querySelectorAll('nav.tabs button')
             .forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
+          document.querySelectorAll('.menu button, .subguias button').forEach((b) => {
+            if (b.dataset.tab === tab || (guia && b.dataset.tab === 'guias')) b.setAttribute('aria-current', 'page');
+            else b.removeAttribute('aria-current');
+          });
+          $('.subguias').hidden = !guia;
+          $('.hero').classList.toggle('otra-seccion', tab !== 'molde');
           document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'p-' + tab));
+          // Los nombres de las piezas se ubican midiendo el molde a la vista
+          if (tab === 'molde') dibujar();
         }
-        document.querySelector('nav.tabs').addEventListener('click', (e) => {
-          const b = e.target.closest('button');
-          if (b) abrir(b.dataset.tab);
+        document.querySelectorAll('[data-tab]').forEach((b) =>
+          b.addEventListener('click', () => {
+            abrir(b.dataset.tab);
+            if (celu.matches || b.closest('.pie')) window.scrollTo(0, 0);
+          }),
+        );
+
+        // ---------- Secciones ----------
+        // En el celular se pliegan; en la compu y la tablet están siempre abiertas
+        const cabecera = (sec) => $(`[data-sec="${sec}"] .cab`);
+        function plegar(sec, abierta) {
+          cabecera(sec).setAttribute('aria-expanded', abierta);
+          if (sec === 'molde' && abierta) dibujar();
+        }
+        document
+          .querySelectorAll('.cab')
+          .forEach((b) =>
+            b.addEventListener('click', () =>
+              plegar(b.closest('.sec').dataset.sec, b.getAttribute('aria-expanded') === 'false'),
+            ),
+          );
+        function verMolde() {
+          plegar('datos', false);
+          plegar('medidas', false);
+          plegar('molde', true);
+          $('[data-sec="molde"]').scrollIntoView();
+          cabecera('molde').focus({ preventScroll: true });
+        }
+        document.querySelectorAll('.ver').forEach((b) => b.addEventListener('click', verMolde));
+        $('#elegirPieza').addEventListener('click', (e) => {
+          const { pieza } = e.target.dataset;
+          if (!pieza) return;
+          S.pieza = pieza;
+          dibujar();
+          $('#elegirPieza [aria-pressed="true"]').focus();
+        });
+        $('#todas').addEventListener('click', (e) => {
+          e.target.setAttribute('aria-expanded', $('#medidas').classList.toggle('todas'));
+          pintarForm();
+        });
+        // Al apilarse las columnas, "Tus medidas" va después de "Molde creado"
+        const apilado = window.matchMedia('(max-width: 860px)');
+        function ordenar() {
+          const medidas = $('[data-sec="medidas"]');
+          if (apilado.matches) $('[data-sec="molde"]').after(medidas);
+          else $('[data-sec="datos"]').after(medidas);
+        }
+        function acomodar() {
+          document.querySelectorAll('.cab').forEach((b) => {
+            b.disabled = !celu.matches;
+            b.setAttribute('aria-expanded', !celu.matches || b.closest('.sec').dataset.sec === 'datos');
+          });
+        }
+        ordenar();
+        acomodar();
+        apilado.addEventListener('change', ordenar);
+        celu.addEventListener('change', () => {
+          acomodar();
+          dibujar();
         });
 
         // ---------- Fotos y videos ----------
@@ -7032,7 +7461,8 @@
           render();
           vaciarFotos();
           abrir('molde');
-          window.scrollTo(0, 0);
+          if (celu.matches) verMolde();
+          else window.scrollTo(0, 0);
         });
 
         // ---------- Guardar diseño en PDF ----------
@@ -7040,14 +7470,14 @@
         const color = (nombre) => getComputedStyle(document.documentElement).getPropertyValue(`--${nombre}`).trim();
         // Copia del molde como SVG independiente de la página: colores fijos y trazos en las unidades del dibujo
         function copiarMolde() {
-          // Los nombres de las piezas se ubican midiendo: el molde tiene que estar a la vista un instante
+          // Van todas las piezas, aunque en el celular se vea una. Los nombres se ubican midiendo: el molde tiene que
+          // estar a la vista un instante
           const oculto = $('#svgbox').hidden;
-          if (oculto) {
-            $('#svgbox').hidden = false;
-            dibujar();
-          }
+          $('#svgbox').hidden = false;
+          dibujarMolde(trazar());
           const svg = $('#svg').cloneNode(true);
           $('#svgbox').hidden = oculto;
+          dibujar();
           const { width: w, height: h } = svg.viewBox.baseVal,
             px = w / 900;
           svg.querySelectorAll('[vector-effect]').forEach((n) => {
@@ -7088,7 +7518,7 @@
               c.nextElementSibling ?? c.parentElement.nextElementSibling ?? c.closest('.opts')?.nextElementSibling;
             return nota?.matches('.falta') ? nota.textContent : '';
           };
-          return [...document.querySelectorAll('#form label')]
+          return [...document.querySelectorAll('#c-datos label, #punto label')]
             .map((l) => [l, document.getElementById(l.htmlFor)])
             .filter(([, c]) => c.id !== 'persona' && c.value && !c.closest('[hidden]'))
             .map(([l, c]) => ({
@@ -7212,7 +7642,7 @@
             },
             item = (marca, t, x, c) => fila([40, marca, { negrita: true, c }], [x, t]);
           nueva();
-          if (!$('#cajaPapel').hidden) seccion('Para pasarlo a papel');
+          if (!$('#cajaPapel').hidden) seccion('Pasarlo a papel');
           if (!$('#papelTabla').hidden) {
             fila([40, $('#papelNota').textContent]);
             document
