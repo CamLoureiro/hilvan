@@ -1800,9 +1800,9 @@
         const PINZAS_ESPALDA = ['Cuello', 'Hombro', 'Solo cintura', 'Sin pinzas', 'Corte princesa'];
         // Modelos de vestido. Los enteros no llevan costura en la cintura
         const RECTO = 'Suelto recto',
-          SOLERO = 'Solero fruncido',
-          TRAPECIO = 'Trapecio halter';
-        const MODELOS = ['Con costura en la cintura', RECTO, SOLERO, TRAPECIO];
+          LISO = 'Solero liso',
+          FRUNCIDO = 'Solero fruncido';
+        const MODELOS = ['Con costura en la cintura', RECTO, LISO, FRUNCIDO];
         const PRENDAS = {
           falda: {
             n: 'Falda',
@@ -1981,12 +1981,26 @@
         function opcionesDe(prenda, sel) {
           if (prenda !== 'vestido' || !MODELOS.slice(1).includes(sel?.modelo)) return opcionesBase(prenda, sel);
           const { modelo, largo } = PRENDAS.vestido.op;
-          if (sel.modelo !== RECTO) return { modelo, largo, tajo: ['Sin tajo', 'Al costado'] };
+          let fijas = {};
+          if (sel.modelo === FRUNCIDO) return { modelo, largo, tajo: ['Sin tajo', 'Al costado'] };
+          if (sel.modelo === LISO) {
+            // Es el mismo cuerpo, siempre con breteles finitos
+            const finos = Object.keys(TIRANTES).filter((t) => TIRANTES[t]?.[1] <= 1),
+              escotes = ['Redondo', 'En V', 'Cuadrado'];
+            sel = {
+              ...sel,
+              manga: 'Sin mangas',
+              escote: escotes.includes(sel.escote) ? sel.escote : 'Redondo',
+              tirante: finos.includes(sel.tirante) ? sel.tirante : finos.at(-1),
+            };
+            fijas = { escote: escotes, manga: ['Sin mangas'], tirante: finos };
+          }
           // El recto es el cuerpo de la remera suelta, más largo. La pinza que sube desde el ruedo no queda bien ahí
           const op = opcionesBase('remera', { ...sel, calce: 'Suelta' }, prenda);
           return {
             modelo,
             ...op,
+            ...fijas,
             calce: ['Suelta'],
             largo,
             pinza: op.pinza?.filter((p) => p !== 'Solo cintura'),
@@ -2043,7 +2057,7 @@
           return (
             Object.entries(opcionesDe(prenda, sel))
               // Lo que tiene una sola posibilidad fija no se muestra
-              .filter(([k, v]) => v && !(k === 'calce' && v.length === 1))
+              .filter(([k, v]) => v && !(k === 'calce' && v.length === 1) && !(k === 'manga' && sel?.modelo === LISO))
               .map(
                 ([k, v]) =>
                   `<div><label for="${pref}${k}">${titulo(k)}</label><select id="${pref}${k}" data-op="${k}">${v.map((o) => `<option${(sel?.[k] ?? (k === 'tirante' ? v.at(-1) : PUESTAS[k] || '')) === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`,
@@ -2097,7 +2111,7 @@
         }
         // Las pinzas no se piden en tela de punto, porque ahí no van
         const medidasUsadas = () => [
-          ...(esSuelto() ? medSuelto() : PRENDAS[esRecto() ? 'remera' : S.prenda].med).filter(
+          ...(esSoleroFruncido() ? medFruncido() : PRENDAS[esComoRemera() ? 'remera' : S.prenda].med).filter(
             (k) =>
               !(k.includes('Pinza') && (esPunto() || sinPinzaFalda())) &&
               !(k === 'cadera' && esPlato() && !conElastico()) &&
@@ -2106,16 +2120,14 @@
               !(k === 'largoHombro' && sinMangas() && esPunto()) &&
               !((esVestido() || esRemera()) && (esPunto() ? SOLO_PLANO : ['alturaAxila']).includes(k)),
           ),
-          ...(((esRemera() || esVestido()) && S.op.escote === 'Halter') || (esSuelto() && !esSolero())
-            ? ['cuello']
-            : []),
+          ...((esRemera() || esVestido()) && S.op.escote === 'Halter' ? ['cuello'] : []),
           // La falda y el vestido largos llegan al piso: usan la misma medida que el pantalón
           ...(S.op.largo === 'Larga' && S.largoPrenda == null ? ['largoPantalon'] : []),
         ];
-        const medSuelto = () => [
+        const medFruncido = () => [
           'busto',
           'cadera',
-          ...(esSolero() ? ['sepBusto'] : []),
+          'sepBusto',
           'talleDel',
           ...(esPunto() ? ['alturaAxila'] : ['talle']),
           'alturaCadera',
@@ -2164,11 +2176,11 @@
                 : 'Se aplica a los anchos de busto, cintura y cadera. Los largos no cambian.';
         }
         // Tajo de la falda: la posición se elige y el largo se escribe a mano
-        const esSolero = () => S.prenda === 'vestido' && S.op.modelo === SOLERO;
-        // Solero y trapecio: dos piezas sueltas con el escote fruncido
-        const esSuelto = () => esSolero() || (S.prenda === 'vestido' && S.op.modelo === TRAPECIO);
-        const esRecto = () => S.prenda === 'vestido' && S.op.modelo === RECTO;
-        const esEntero = () => esSuelto() || esRecto();
+        const esSoleroFruncido = () => S.prenda === 'vestido' && S.op.modelo === FRUNCIDO;
+        const esSoleroLiso = () => S.prenda === 'vestido' && S.op.modelo === LISO;
+        // El recto y el solero liso se trazan como la remera
+        const esComoRemera = () => esSoleroLiso() || (S.prenda === 'vestido' && S.op.modelo === RECTO);
+        const esEntero = () => esSoleroFruncido() || esComoRemera();
         // Vestido de corpiño y falda
         const esVestido = () => S.prenda === 'vestido' && !esEntero();
         const llevaFalda = () => S.prenda === 'falda' || esVestido();
@@ -2183,8 +2195,7 @@
         const sinPinzaFalda = () => conElastico() || (llevaFalda() && !esFalda(FORMA_FALDA));
         // Con cierre, estas faldas salen de la cintura: no se les suma holgura en la cadera
         const saleDeCintura = () => !conElastico() && (esPlato() || esSector() || esFruncida());
-        // El vestido recto se traza como la remera
-        const esRemera = () => S.prenda === 'remera' || esRecto();
+        const esRemera = () => S.prenda === 'remera' || esComoRemera();
         const esPantalon = () => S.prenda === 'pantalon';
         // Con la espalda abierta, el centro queda 4 cm por encima de la cintura
         const SOBRE_CINTURA = 4;
@@ -2315,13 +2326,13 @@
               ? S.op.calce === 'Entallada'
                 ? 'de busto, cintura y cadera'
                 : 'de busto y de cadera'
-              : !esVestido() && !esSuelto()
+              : !esVestido() && !esSoleroFruncido()
                 ? 'de cadera'
                 : saleDeCintura()
                   ? 'de busto'
                   : 'de busto y de cadera';
           $('#holguraNota').textContent =
-            `Se suma a cada cuarto ${donde}: ${fmt(S.holgura * 4)} cm en todo el contorno. ${esRemera() || esSuelto() ? '' : conElastico() ? 'La cintura se ajusta con el elástico.' : 'La cintura va justa.'}`;
+            `Se suma a cada cuarto ${donde}: ${fmt(S.holgura * 4)} cm en todo el contorno. ${esRemera() || esSoleroFruncido() ? '' : conElastico() ? 'La cintura se ajusta con el elástico.' : 'La cintura va justa.'}`;
           $('#holguraReco').textContent =
             `Recomendación para ${tela().n}: de ${fmt(g.d)} a ${fmt(g.h)} cm por cuarto, porque ${g.p}. Es orientativa: el molde usa lo que escribas.`;
         }
@@ -3172,11 +3183,13 @@
               }
             }
           }
-          if (costado.at(-1)[1] < fin - 1e-6) costado.push([xCad, fin]);
+          const abierto = esSoleroLiso() && ruedoLiso(xCad, alto + hd, fin);
+          if (costado.at(-1)[1] < fin - 1e-6) costado.push(abierto ? abierto.punta : [xCad, fin]);
           let tajo = null;
-          if (esRemera() && tajoListo() && op.tajo === 'Al costado') {
+          // El dibujo pide solo la parte de arriba (baja = 0), donde no hay tajo
+          if (baja && esRemera() && tajoListo() && op.tajo === 'Al costado') {
             const linea = [[xAx, yAx], ...costado],
-              y = fin - S.largoTajo,
+              y = costado.at(-1)[1] - S.largoTajo,
               i = linea.findIndex((p) => p[1] > y),
               [p, f] = [linea[i - 1], linea[i]];
             tajo = { a: [p[0] + ((y - p[1]) * (f[0] - p[0])) / (f[1] - p[1]), y], b: costado.at(-1) };
@@ -3271,7 +3284,7 @@
               if (cerrada) pinzas.push([izq[0], p, der[0], izq[1], izq[0]]);
               else pinzas.push([...[...izq].reverse(), p, ...der]);
             },
-            ruedo = wFin ? [der.at(-1), izq.at(-1)] : [],
+            ruedo = abierto ? abierto.curva : wFin ? [der.at(-1), izq.at(-1)] : [],
             dosPiezas = [];
           let P,
             costadoFinal = costado,
@@ -3512,12 +3525,10 @@
           ...tirasPlano(m, op),
         ];
 
-        // ---------- Vestidos sueltos con el escote fruncido (adaptación propia, cm) ----------
-        // Solero: el escote se frunce en una tira con elástico que sigue como bretel.
-        // Trapecio: se frunce en una tira de cuello y se abre hacia el ruedo
-        function sueltoPieza(m, op, lado) {
+        // ---------- Solero fruncido (adaptación propia, cm) ----------
+        // El escote se frunce en una tira con elástico que sigue como bretel
+        function fruncidoPieza(m, op, lado) {
           const del = lado === 'delantero',
-            solero = esSolero(),
             L = largoPrenda(),
             // El costado mide lo mismo adelante y atrás, aunque el talle sea distinto
             alto = del || esPunto() ? m.talleDel : m.talle,
@@ -3526,21 +3537,17 @@
             hol = esPunto() ? 0 : S.holgura,
             w = (Math.max(m.busto, m.cadera - 4) / 4) * red() + hol + 1,
             // Punta del escote ya fruncido, y tela de más para fruncir
-            x = solero ? m.sepBusto / 2 + 2 : m.cuello / 6 + 0.5,
-            e = x * (del ? 1 : solero ? 0.5 : 0.8),
-            yPunta = solero ? yAx - (del ? 9 : 6) : del ? 4 : 3,
-            yCentro = solero ? yAx - (del ? 5 : 3) : del ? 8 : 4,
-            vuelo = solero ? 4 : 14,
-            sube = solero ? 0.5 : 2.5,
+            x = m.sepBusto / 2 + 2,
+            e = x * (del ? 1 : 0.5),
+            yPunta = yAx - (del ? 9 : 6),
+            yCentro = yAx - (del ? 5 : 3),
             escote = (a) => [[0, yCentro], ...q([0, yCentro], [a * 0.75, yCentro], [a, yPunta], 12)],
             esc = escote(x + e),
             axila = [w + e, yAx],
-            sisa = [esc.at(-1), ...q(esc.at(-1), [x + e + (solero ? 1 : 3), yAx - (solero ? 1 : 3)], axila, 12)],
-            ruedo = [w + e + vuelo, fin - sube],
+            sisa = [esc.at(-1), ...q(esc.at(-1), [x + e + 1, yAx - 1], axila, 12)],
+            ruedo = [w + e + 4, fin - 0.5],
             centro = [0, fin],
             enCostado = (y) => [entre(axila[0], ruedo[0], (y - yAx) / (ruedo[1] - yAx)), y],
-            // El trapecio se abre atrás para que pase la cabeza
-            partida = !del && !solero,
             fruncido = recorrido(escote(x));
           let tajo = null;
           if (tajoListo()) {
@@ -3554,12 +3561,12 @@
           }
           return {
             n: `Vestido ${lado}`,
-            c: partida ? '2 en espejo' : '1 al doblez',
+            c: '1 al doblez',
             P: [...esc, ...sisa.slice(1), ruedo, ...q(ruedo, [ruedo[0] * 0.55, fin], centro, 12).slice(0, -1), centro],
-            f: !partida,
+            f: true,
             tajo,
             pinzas: [],
-            g: [(w + e) * (partida ? 0.3 : 0.12), yAx + 4, fin - 5],
+            g: [(w + e) * 0.12, yAx + 4, fin - 5],
             nt: [enCostado(alto)],
             textos: [[(x + e) * 0.55, yCentro + 2.6, `Fruncir a ${fmt(fruncido)} cm`]],
             crudo: recorrido(esc),
@@ -3569,8 +3576,8 @@
           };
         }
         // Medidas de las tiras. El bretel va de la punta del escote delantero a la del trasero, por el hombro
-        function tirasSuelto(m, op) {
-          const [d, t] = ['delantero', 'trasero'].map((l) => sueltoPieza(m, op, l)),
+        function tirasFruncido(m, op) {
+          const [d, t] = ['delantero', 'trasero'].map((l) => fruncidoPieza(m, op, l)),
             bretel = d.yPunta + t.yPunta;
           return {
             d,
@@ -3582,14 +3589,12 @@
             sisa: d.sisa + t.sisa,
           };
         }
-        function sueltoPiezas(m, op) {
-          const { d, t, tira, sisa } = tirasSuelto(m, op);
+        function fruncidoPiezas(m, op) {
+          const { d, t, tira, sisa } = tirasFruncido(m, op);
           return [
             d,
             t,
-            esSolero()
-              ? tiraRemera('Tira de escote y breteles', '1', tira, 5)
-              : tiraRemera('Tira de cuello', '1', m.cuello + 3, 8),
+            tiraRemera('Tira de escote y breteles', '1', tira, 5),
             ...(esPunto() ? [tiraRemera('Vista de sisa', '2', sisa * 0.9, 4)] : []),
           ];
         }
@@ -3695,6 +3700,15 @@
               : [[0, 9], ...q([0, 9], [6, 9], [6, 4], 8), [6, 0]];
           return { esc, sisa, hombro: [[6, 0], sisa[0]] };
         }
+        // Solero liso: desde la cadera se abre 15 cm por cada metro. El costado mide lo mismo que el centro
+        // y el ruedo le llega en ángulo recto
+        const VUELO_LISO = 0.15;
+        function ruedoLiso(x, yCad, fin) {
+          const alto = fin - yCad,
+            sube = alto * (Math.hypot(1, VUELO_LISO) - 1),
+            punta = [x + alto * VUELO_LISO, fin - sube];
+          return { punta, curva: q(punta, [punta[0] - sube / VUELO_LISO, fin], [0, fin], 12).slice(0, -1) };
+        }
         function cuerpoRemera(m, op, lado) {
           const k = 1 - S.reduccion / 100,
             busto = (m.busto / 4) * k,
@@ -3705,7 +3719,8 @@
             yCad = yCin + m.alturaCadera,
             L = largoPrenda(),
             { esc, sisa, hombro } = arribaRemera(m, op, lado);
-          let costado;
+          let costado,
+            ruedo = [];
           if (op.calce === 'Entallada') {
             const c = [[cintura, yCin], ...q([cintura, yCin], [cadera, (yCin + yCad) / 2], [cadera, yCad], 12)];
             const i = c.findIndex((p) => p[1] >= L - 1e-6);
@@ -3719,9 +3734,13 @@
             // Hasta 10 cm debajo de la cintura baja derecha desde el busto. De ahí se abre hasta la cadera
             const x = busto + (cadera - busto) * Math.min(Math.max((L - yCin - 10) / (yCad - yCin - 10), 0), 1),
               // En el vestido recto llega a ese ancho a la altura de la cadera y sigue derecho
-              y = esRecto() ? yCad : L;
+              y = esComoRemera() ? yCad : L;
             costado = q([busto, ax], [(busto + x) / 2 - 1.6, (ax + y) / 2], [x, y], 12);
-            if (esRecto()) costado.push([x, L]);
+            if (esSoleroLiso()) {
+              const { punta, curva } = ruedoLiso(x, yCad, L);
+              costado.push(punta);
+              ruedo = curva;
+            } else if (esComoRemera()) costado.push([x, L]);
           }
           let tajo = null;
           const partida = tajoListo() && op.tajo === 'Atrás al centro' && lado === 'trasero';
@@ -3729,7 +3748,7 @@
           else if (tajoListo() && op.tajo === 'Al costado') {
             // Desde donde empieza, el tajo baja derecho hasta el ruedo
             const b = costado.at(-1),
-              y = L - S.largoTajo,
+              y = b[1] - S.largoTajo,
               linea = [[busto, ax], ...costado],
               i = linea.findIndex((p) => p[1] > y),
               [p, f] = [linea[i - 1], linea[i]],
@@ -3743,7 +3762,7 @@
           return {
             n: `Cuerpo ${lado}`,
             c: partida ? '2 en espejo' : '1 al doblez',
-            P: [...esc, ...sisa, ...costado, centro],
+            P: [...esc, ...sisa, ...costado, ...ruedo, centro],
             f: !partida,
             tajo,
             g: [busto * (partida ? 0.3 : 0.1), ax + (lado === 'trasero' && sinMangas() ? 5 : 0), L - 4],
@@ -3869,7 +3888,7 @@
           // Sin el % de reducción, en tela de punto no se dibuja (la remera muestra igual la manga)
           if (esPunto() && S.reduccion == null && (!esRemera() || sinMangas())) return [];
           if (p === 'falda') return faldaCompleta(m, op);
-          if (esSuelto()) return sueltoPiezas(m, op);
+          if (esSoleroFruncido()) return fruncidoPiezas(m, op);
           if (esRemera()) return esPunto() ? remeraPiezas(m, op) : remeraPlanaPiezas(m, op);
           if (p === 'vestido') return vestidoPiezas(m, op);
           return pantalonPiezas(m, op);
@@ -4265,10 +4284,16 @@
             return { P: [...cuello, b, ...sisa(b)], n: cuello.length, a, b };
           }
           const [mio, otro] = [arriba(del), arriba(!del)],
+            liso = esSoleroLiso(),
             // Costado hasta la cintura o hasta el ruedo de la remera
             xHem = entre(A[0], cad + 0.6, Math.min(Math.max(baja / m.alturaCadera, 0), 1));
           let costado;
-          if (!entallada) costado = q(A, [entre(A[0], xHem, 0.5) - 1, (yAx + yFin) / 2], [xHem, yFin], 12);
+          if (liso)
+            costado = [
+              ...q(A, [Math.min(A[0], cad) - 0.4, entre(yAx, yCad, 0.45)], [cad + 0.6, yCad], 12),
+              [cad + 0.6 + visto(4 * VUELO_LISO * (yFin - yCad)), yFin],
+            ];
+          else if (!entallada) costado = q(A, [entre(A[0], xHem, 0.5) - 1, (yAx + yFin) / 2], [xHem, yFin], 12);
           else {
             costado = q(A, [cin + 0.3, entre(yAx, yCin, 0.62)], [cin, yCin], 10);
             if (baja > 0) {
@@ -4295,9 +4320,12 @@
           const xFin = costado.at(-1)[0],
             // El ruedo de la remera baja apenas hacia el centro
             sube = remera ? 1.1 : 0,
-            borde = (dx) => [xFin - dx, yFin - sube * (1 - dx / xFin) ** 2],
-            ruedo = remera ? Array.from({ length: 17 }, (_, i) => borde((xFin * i) / 16)) : [[cin, yCin]];
-          costado[costado.length - 1] = [xFin, yFin - sube];
+            // El del solero liso, además, cae en ondas
+            onda = (f) => (liso ? 0.7 * Math.cos(f * 5 * Math.PI) : 0),
+            borde = (dx) => [xFin - dx, yFin - sube * (1 - dx / xFin) ** 2 + onda(1 - dx / xFin)],
+            n = liso ? 48 : 16,
+            ruedo = remera ? Array.from({ length: n + 1 }, (_, i) => borde((xFin * i) / n)) : [[cin, yCin]];
+          costado[costado.length - 1] = remera ? borde(0) : [xFin, yFin];
 
           // ----- Lo que se ve por dentro: la otra cara del escote -----
           if (otro.P[0][1] < mio.P[0][1] || (tira?.fino && !del)) {
@@ -4475,6 +4503,13 @@
                 [xPinza, remera ? yAbajo : yCin],
               ]);
           }
+
+          if (liso)
+            for (const e of [1, -1])
+              for (const f of [0.4, 0.8]) {
+                const [a, b] = borde(xFin * (1 - f));
+                g.push(pliegue([e * a * 0.8, entre(yCad, yFin, 0.25)], [e * a, b], e * 0.9));
+              }
 
           // ----- Bordes -----
           // Con la espalda abierta, la vista y el pespunte no pueden pasarse del costado
@@ -4728,28 +4763,26 @@
             ? forma(cuello, tono('Tira'), 0.28) + forma(espejo(cuello), tono('Tira'), 0.28)
             : `${forma(entera(cuello), tono('Tira'), 0.28)}<circle cx="0" cy="-6" r="0.55" fill="var(--bg)" stroke="${TRAZO}" stroke-width="0.25"/>`;
         }
-        // Solero o trapecio, con el escote fruncido
-        function dibujoSuelto(m, op, del, { yCin, yAx, A, nw }) {
-          const solero = esSolero(),
-            [d, t] = ['delantero', 'trasero'].map((l) => sueltoPieza(m, op, l)),
+        function dibujoFruncido(m, op, del, { yCin, yAx, A, nw }) {
+          const [d, t] = ['delantero', 'trasero'].map((l) => fruncidoPieza(m, op, l)),
             fin = yCin + largoPrenda() - m.talleDel,
-            xRu = A[0] + (solero ? 7 : 17),
-            sube = solero ? 1.2 : 3,
+            xRu = A[0] + 7,
+            sube = 1.2,
             // Contorno de arriba, del centro a la axila
             arriba = (frente) => {
               const pz = frente ? d : t,
-                x = solero ? visto(m.sepBusto * 2) + 4.5 : 6.2,
-                yP = pz.yPunta + (solero ? 0 : -0.6),
-                yC = solero ? yP + (frente ? 4.5 : 3) : frente ? 8 : 3.8,
+                x = visto(m.sepBusto * 2) + 4.5,
+                yP = pz.yPunta,
+                yC = yP + (frente ? 4.5 : 3),
                 esc = [[0, yC], ...q([0, yC], [x * 0.85, yC], [x, yP], 12)];
               return {
                 esc,
-                P: [...esc, ...q([x, yP], solero ? [x + 1.5, yAx - 1.5] : [x + 2.3, yAx - 3], A, 14)],
+                P: [...esc, ...q([x, yP], [x + 1.5, yAx - 1.5], A, 14)],
               };
             },
             [mio, otro] = [arriba(del), arriba(!del)],
             enRuedo = (f) => [xRu * f, fin - sube * f * f + 0.7 * Math.cos(f * 6 * Math.PI)],
-            costado = q(A, [A[0] + (solero ? 0.6 : 4), entre(yAx, fin, 0.45)], enRuedo(1), 16),
+            costado = q(A, [A[0] + 0.6, entre(yAx, fin, 0.45)], enRuedo(1), 16),
             P = [...mio.P, ...costado, ...Array.from({ length: 60 }, (_, i) => enRuedo(1 - (i + 1) / 60))],
             silueta = entera(P),
             [x, y] = mio.esc.at(-1),
@@ -4758,7 +4791,6 @@
           const dentroP = entera([...otro.P, [A[0] - 0.5, yAx + 3]]);
           if (otro.esc[0][1] < mio.esc[0][1])
             g.push(forma(dentroP, tono(del ? 'Vestido trasero' : 'Vestido delantero'), 0.28), sombra(dentroP, 0.17));
-          if (!solero) g.push(dibujoTiraCuello(del));
           g.push(forma(silueta, tono(`Vestido ${del ? 'delantero' : 'trasero'}`)));
           // Pliegues: bajan desde el frunce y se abren hacia el ruedo
           for (let i = 0; i <= 6; i++) {
@@ -4781,63 +4813,52 @@
           }
           const puntada = Array.from({ length: 61 }, (_, i) => enRuedo(i / 30 - 1)).map(([a, b]) => [a * 0.995, b - 2]);
           g.push(linea(puntada, 0.2, PUNTADA), volumen(silueta), forma(silueta, 'none'));
-          if (solero) {
-            // Tira fruncida: bordea el escote y sigue por el hombro
-            const h = nw + m.largoHombro * 0.4,
-              bretel = [
-                [x - 1.5, y - 0.9],
-                [h - 1.2, 1.4],
-                [h + 1.2, 1.9],
-                [x + 0.7, y + 0.5],
-              ],
-              borde = [
-                ...mio.esc,
-                ...mio.esc.map(([a, b], i) => [a * 0.99 - (i > 9 ? (i - 9) * 0.5 : 0), b - 1.7]).reverse(),
-              ];
-            for (const e of [1, -1])
-              g.push(
-                forma(
-                  bretel.map(([a, b]) => [e * a, b]),
-                  tono('Tira'),
-                  0.3,
-                ),
-              );
-            g.push(forma(entera(borde), tono('Tira'), 0.3));
-            for (let i = 1; i < 12; i++) {
-              const [a, b] = mio.esc[i];
-              g.push(
-                par(
-                  [
-                    [a, b - 0.2],
-                    [a * 0.99, b - 1.4],
-                  ],
-                  0.16,
-                ),
-              );
-            }
-            for (let i = 1; i < 8; i++) {
-              const [a, b] = [0, 1].map((k) => entre(bretel[0][k], bretel[1][k], i / 8)),
-                [c, f] = [0, 1].map((k) => entre(bretel[3][k], bretel[2][k], i / 8));
-              g.push(
-                par(
-                  [
-                    [a + 0.3, b],
-                    [c - 0.3, f],
-                  ],
-                  0.16,
-                ),
-              );
-            }
-          } else if (!del)
+          // Tira fruncida: bordea el escote y sigue por el hombro
+          const h = nw + m.largoHombro * 0.4,
+            bretel = [
+              [x - 1.5, y - 0.9],
+              [h - 1.2, 1.4],
+              [h + 1.2, 1.9],
+              [x + 0.7, y + 0.5],
+            ],
+            borde = [
+              ...mio.esc,
+              ...mio.esc.map(([a, b], i) => [a * 0.99 - (i > 9 ? (i - 9) * 0.5 : 0), b - 1.7]).reverse(),
+            ];
+          for (const e of [1, -1])
             g.push(
-              linea(
-                [
-                  [0, mio.esc[0][1]],
-                  [0, mio.esc[0][1] + 18],
-                ],
-                0.35,
+              forma(
+                bretel.map(([a, b]) => [e * a, b]),
+                tono('Tira'),
+                0.3,
               ),
             );
+          g.push(forma(entera(borde), tono('Tira'), 0.3));
+          for (let i = 1; i < 12; i++) {
+            const [a, b] = mio.esc[i];
+            g.push(
+              par(
+                [
+                  [a, b - 0.2],
+                  [a * 0.99, b - 1.4],
+                ],
+                0.16,
+              ),
+            );
+          }
+          for (let i = 1; i < 8; i++) {
+            const [a, b] = [0, 1].map((k) => entre(bretel[0][k], bretel[1][k], i / 8)),
+              [c, f] = [0, 1].map((k) => entre(bretel[3][k], bretel[2][k], i / 8));
+            g.push(
+              par(
+                [
+                  [a + 0.3, b],
+                  [c - 0.3, f],
+                ],
+                0.16,
+              ),
+            );
+          }
           if (tajoListo()) {
             const a = cortarEn([A, ...costado], fin - sube - S.largoTajo).at(-1),
               c = costado.at(-1);
@@ -4855,7 +4876,7 @@
 
         function vistaPrenda(m, op, del) {
           const E = ejes(m);
-          if (esSuelto()) return { ...dibujoSuelto(m, op, del, E), arriba: esSolero() ? -1 : -8 };
+          if (esSoleroFruncido()) return { ...dibujoFruncido(m, op, del, E), arriba: -1 };
           if (esPantalon()) {
             const p = dibujoPantalon(m, op, del, E);
             return { ...p, svg: p.svg + dibujoPretina(del, { yCin: p.y0, cin: p.xBorde }), arriba: p.y0 - 5 };
@@ -5455,7 +5476,7 @@
               'Colocá las dos vistas de escote, la delantera y la trasera, estirándolas apenas, y pespuntealas.',
               `Uní delantero y trasero por los costados${fin}.`,
               'Colocá cada vista de sisa de una punta a la otra, pasando por debajo del brazo, y pespunteala.',
-              ...pasosTirantes(esRecto() ? 'el vestido' : 'la remera'),
+              ...pasosTirantes(esComoRemera() ? 'el vestido' : 'la remera'),
             );
           else {
             r.push(
@@ -5552,7 +5573,7 @@
               `Terminá con bies el escote, adelante y atrás: son ${fmt(borde.escote)} cm en total.`,
               `Uní delantero y trasero por los costados${fin}.`,
               `Terminá cada sisa con bies, de una punta a la otra: mide ${fmt(borde.sisa)} cm.`,
-              ...pasosTirantes(esRecto() ? 'el vestido' : 'la remera'),
+              ...pasosTirantes(esComoRemera() ? 'el vestido' : 'la remera'),
             );
           else {
             r.push(
@@ -5612,6 +5633,7 @@
             ['Hombro', 'Corte princesa'].includes(pinzaEspalda) && 'la de espalda',
             escote !== 'Redondo' && 'este escote',
             tirante() && 'los tirantes',
+            esSoleroLiso() && 'el vuelo del ruedo',
             tajoListo() && 'el tajo',
           ].filter(Boolean);
           if (propias.length)
@@ -5620,49 +5642,35 @@
             );
           return c;
         }
-        function pasosSuelto() {
-          const { d, t, bretel, elastico, sisa } = tirasSuelto(S.m, S.op),
+        function pasosFruncido() {
+          const { d, t, bretel, elastico, sisa } = tirasFruncido(S.m, S.op),
             conTajo = tajoListo(),
             punto = esPunto(),
-            solero = esSolero(),
             fin = conTajo ? ', hasta donde empieza el tajo' : '',
             r = [];
           if (conTajo) r.push('Terminá los bordes de la vista del tajo con overlock o zigzag.');
-          if (!solero)
-            r.push(
-              'Uní las dos mitades del trasero por el centro y dejá abiertos los primeros 18 cm, para que pase la cabeza. Doblá los bordes de la abertura hacia adentro y pespuntealos.',
-            );
           r.push(
             `Uní delantero y trasero por los costados${fin}, haciendo coincidir los piquetes de la cintura.`,
             punto
               ? 'Doblá a lo largo cada vista de sisa, cosela de una punta a la otra, pasando por debajo del brazo y estirándola apenas. Pespunteala.'
               : `Terminá cada sisa con bies, de una punta a la otra, por debajo del brazo: mide ${fmt(sisa)} cm.`,
           );
-          if (solero)
-            r.push(
-              'Cerrá la tira de escote y breteles en un anillo. Si no entra en el ancho de la tela, armala con dos partes.',
-              `Marcá la tira en este orden: ${fmt(2 * d.crudo)} cm para el escote delantero, ${fmt(bretel * 1.5)} para un bretel, ${fmt(2 * t.crudo)} para el escote trasero y ${fmt(bretel * 1.5)} para el otro bretel.`,
-              'Cosé los tramos de escote a la tela sin fruncir, derecho con derecho. Doblá la tira hacia el revés, con los bordes hacia adentro, y pespunteala en toda la vuelta, también en los breteles. Dejá 3 cm sin coser.',
-              `Cortá un elástico de 1 cm de ancho y ${Math.round(elastico) + 2} cm de largo. Pasalo por la tira y cosé las puntas superpuestas 2 cm. Al soltarlo, se fruncen el escote y los breteles.`,
-              `Probátelo y repartí el frunce: el escote delantero queda de ${fmt(2 * d.fruncido)} cm, el trasero de ${fmt(2 * t.fruncido)} y cada bretel de ${fmt(bretel)}. Fijá el elástico con unas puntadas en las cuatro puntas del escote y cerrá la abertura.`,
-            );
-          else
-            r.push(
-              'Pasá dos costuras largas (4 a 5 mm) por el escote delantero y por cada mitad del trasero, una a cada lado de la línea de costura.',
-              `Tirá de los hilos hasta que el escote delantero mida ${fmt(2 * d.fruncido)} cm y cada mitad del trasero, ${fmt(t.fruncido)}.`,
-              'Doblá a lo largo la tira de cuello. Cosé el escote delantero en el medio de la tira y cada mitad del trasero en una punta. Entre uno y otro, la tira queda suelta a los costados del cuello.',
-              'Terminá las puntas de la tira y cerralas en la nuca con un botón y una presilla.',
-            );
+          r.push(
+            'Cerrá la tira de escote y breteles en un anillo. Si no entra en el ancho de la tela, armala con dos partes.',
+            `Marcá la tira en este orden: ${fmt(2 * d.crudo)} cm para el escote delantero, ${fmt(bretel * 1.5)} para un bretel, ${fmt(2 * t.crudo)} para el escote trasero y ${fmt(bretel * 1.5)} para el otro bretel.`,
+            'Cosé los tramos de escote a la tela sin fruncir, derecho con derecho. Doblá la tira hacia el revés, con los bordes hacia adentro, y pespunteala en toda la vuelta, también en los breteles. Dejá 3 cm sin coser.',
+            `Cortá un elástico de 1 cm de ancho y ${Math.round(elastico) + 2} cm de largo. Pasalo por la tira y cosé las puntas superpuestas 2 cm. Al soltarlo, se fruncen el escote y los breteles.`,
+            `Probátelo y repartí el frunce: el escote delantero queda de ${fmt(2 * d.fruncido)} cm, el trasero de ${fmt(2 * t.fruncido)} y cada bretel de ${fmt(bretel)}. Fijá el elástico con unas puntadas en las cuatro puntas del escote y cerrá la abertura.`,
+          );
           if (conTajo)
             r.push(
               'Planchá la vista del tajo hacia adentro, de los dos lados, y pespunteala o cosela a mano por el revés.',
             );
-          if (!solero) r.push('Dejá el vestido colgado un día entero antes de emparejar el largo.');
           r.push('Hacé el ruedo.');
           return r;
         }
-        function consejosSuelto() {
-          const { d, tira } = tirasSuelto(S.m, S.op),
+        function consejosFruncido() {
+          const { d, tira } = tirasFruncido(S.m, S.op),
             ancho = 2 * bordes(d.P, d.P.at(-1)[1] - 6)[1] + 2 * tela().mg,
             c = ['No lleva cierre ni pinzas: el frunce le da la forma del busto.'];
           if (tela().gr === 'gruesa' || tela().gr === 'firme')
@@ -5673,12 +5681,11 @@
             c.push(
               `Abierto, el delantero mide unos ${fmt(Math.ceil(ancho))} cm de ancho. Las telas comunes miden 140 a 150 cm: fijate antes de comprar.`,
             );
-          if (esSolero())
-            c.push(
-              `La tira mide ${fmt(tira)} cm de largo. El largo de los breteles es estimado: probátelo antes de cerrar el elástico.`,
-            );
           c.push(
-            `Fragor no explica este vestido: ${esSolero() ? 'el solero fruncido' : 'el trapecio'} es una adaptación de Hilván, así que hacé antes una prueba en tela barata.`,
+            `La tira mide ${fmt(tira)} cm de largo. El largo de los breteles es estimado: probátelo antes de cerrar el elástico.`,
+          );
+          c.push(
+            'Fragor no explica este vestido: el solero fruncido es una adaptación de Hilván, así que hacé antes una prueba en tela barata.',
           );
           return c;
         }
@@ -5872,7 +5879,9 @@
             escote === 'Halter' && 'el escote halter',
             tirante() && tirante().ancho !== 4 && 'este ancho de tirante',
             S.op.espalda === 'Alta' && 'la espalda alta',
-            tajoListo() && 'el tajo en la remera',
+            esComoRemera() && 'el largo de vestido',
+            esSoleroLiso() && 'el vuelo del ruedo',
+            tajoListo() && 'el tajo',
           ].filter(Boolean);
           if (propias.length)
             c.push(
@@ -6129,7 +6138,7 @@
             ['Hilo recto', 'La flecha rosa de cada pieza va paralela al orillo de la tela.'],
             ...(esPunto()
               ? [['Pinzas', 'No lleva: la tela de punto se adapta al cuerpo.']]
-              : esSuelto() || (sinPinzaFalda() && !esVestido())
+              : esSoleroFruncido() || (sinPinzaFalda() && !esVestido())
                 ? []
                 : [['Pinzas', 'Las líneas naranjas. Marcalas en la tela antes de separar el molde.']]),
             [
@@ -6166,8 +6175,8 @@
                 ? esPunto()
                   ? pasosRemera()
                   : pasosRemeraPlana()
-                : esSuelto()
-                  ? pasosSuelto()
+                : esSoleroFruncido()
+                  ? pasosFruncido()
                   : esVestido()
                     ? pasosVestido()
                     : pasosPantalon();
@@ -6177,7 +6186,7 @@
             c.push('Con tela de punto, la cintura "Con elástico" es más fácil de coser que el cierre.');
           if (esPantalon()) c.push(...consejosPantalon());
           if (esRemera()) c.push(...(esPunto() ? consejosRemera() : consejosRemeraPlana()));
-          if (esSuelto()) c.push(...consejosSuelto());
+          if (esSoleroFruncido()) c.push(...consejosFruncido());
           if (esVestido()) c.push(...consejosVestido());
           if (llevaFalda()) c.push(...consejosFalda());
           const est = medidasUsadas().filter((k) => S.est.has(k)).length;
