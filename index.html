@@ -1798,6 +1798,7 @@
         const ESPALDAS_HALTER = ['Cubierta', AL_CORPINO, A_LA_CINTURA];
         const PINZAS = ['Hombro', 'Costado', 'Sisa', 'Escote', 'Solo cintura', 'Corte princesa'];
         const PINZAS_ESPALDA = ['Cuello', 'Hombro', 'Solo cintura', 'Sin pinzas', 'Corte princesa'];
+        const BOTONES = 'Botones adelante, hasta el ruedo';
         // Modelos de vestido. Los enteros no llevan costura en la cintura
         const RECTO = 'Suelto recto',
           LISO = 'Solero liso',
@@ -1887,6 +1888,7 @@
               pinzaEspalda: PINZAS_ESPALDA,
               forma: FORMAS,
               largo: ['Mini', 'Rodilla', 'Midi', 'Larga'],
+              cierre: ['Cierre atrás', BOTONES],
               tajo: ['Sin tajo', 'Adelante al centro', 'Atrás al centro', 'Al costado'],
             },
           },
@@ -2013,6 +2015,14 @@
             // En el vestido, la plato se corta al doblez y sí tiene centro
             sinCentro = op.forma && ((prenda === 'falda' && sel?.forma === 'Plato') || GAJOS[sel?.forma]);
           if (prenda in { remera: 1, vestido: 1 }) op = { ...op, ...pinzasDe(prenda, sel, visible) };
+          // Los botones van en tela plana, con el escote y la falda enteros en el centro del frente
+          const conCierre =
+              op.cierre &&
+              S.prenda === visible &&
+              !esPunto() &&
+              !SIN_HOMBRO.includes(sel?.escote) &&
+              !GAJOS[sel?.forma],
+            sinFrente = conCierre && sel?.cierre === BOTONES;
           const sin = halter || sel?.manga === 'Sin mangas',
             // El hombro completo, sin mangas, solo se hace en tela plana
             tirantes = op.tirante?.filter(
@@ -2033,7 +2043,9 @@
                       : undefined,
                 }
               : {}),
+            ...(op.cierre && !conCierre ? { cierre: undefined } : {}),
             ...(sinCentro ? { tajo: op.tajo.filter((t) => !t.endsWith('al centro')) } : {}),
+            ...(sinFrente ? { tajo: op.tajo.filter((t) => t !== 'Adelante al centro') } : {}),
           };
         };
         // Opciones que vienen puestas y no son la primera de la lista
@@ -2212,8 +2224,9 @@
         }
         const espaldaCubierta = () => S.op.escote === 'Halter' && S.op.espalda === 'Cubierta';
         const sinMangas = () => S.op.manga === 'Sin mangas';
-        // En tela plana, el vestido y la remera se abren con un cierre en el centro de la espalda
-        const cierreEspalda = () => (esVestido() || esRemera()) && !esPunto();
+        const conBotones = () => esVestido() && S.op.cierre === BOTONES;
+        // En tela plana, el vestido y la remera se abren con un cierre en el centro de la espalda, salvo con botones
+        const cierreEspalda = () => (esVestido() || esRemera()) && !esPunto() && !conBotones();
         const llevaTajo = () => S.op.tajo !== 'Sin tajo';
         // En la falda empieza al menos 5 cm por debajo de la cadera, para no abrir la zona más ajustada.
         // En la remera, 10 cm por debajo de la axila
@@ -3508,7 +3521,57 @@
           r.push(...piezasFalda(m, op));
           if (punto) r.push(...vistasRemera(m, op));
           else r.push(...tirasPlano(m, op));
-          return r;
+          if (!conBotones()) return r;
+          const { largo, puestos } = frenteBotones(m, op);
+          return [
+            ...r.map((pz) => (/^(Corpiño|Falda) delanter[ao](, centro)?$/.test(pz.n) ? abrirAdelante(pz) : pz)),
+            {
+              ...tiraRemera('Tira de botones', '2', largo, 4 * MEDIA_TIRA),
+              g: [largo * 0.08, 3.5, 9],
+              nombre: { y: 6, x: largo * 0.1 },
+              botones: puestos,
+            },
+          ];
+        }
+
+        // ---------- Frente con botones (adaptación propia, cm) ----------
+        // Cada borde del frente lleva una tira doblada de 3 cm. Cerradas, quedan una sobre otra, con el centro en el medio:
+        // por eso la tela se corta 1,5 cm antes del centro
+        const MEDIA_TIRA = 1.5;
+        function hastaLaTira(P) {
+          const c = MEDIA_TIRA,
+            corte = (a, b) => [c, a[1] + ((b[1] - a[1]) * (c - a[0])) / (b[0] - a[0])],
+            i = P.findIndex((p) => p[0] > c),
+            j = P.findLastIndex((p) => p[0] > c);
+          return [corte(P[i - 1], P[i]), ...P.slice(i, j + 1), corte(P[j + 1], P[j])];
+        }
+        function abrirAdelante(pz) {
+          return {
+            ...pz,
+            c: '2 en espejo',
+            P: hastaLaTira(pz.P),
+            f: false,
+            // Las medidas de la tabla y las cotas van desde el centro: acá la pieza se pasa punto por punto
+            cotas: undefined,
+            papel: undefined,
+            vistaDerecha: true,
+            anchos: pz.anchos?.map((a) => ({ ...a, x: [MEDIA_TIRA, a.x[1]] })),
+            g: [pz.g[0] + MEDIA_TIRA, ...pz.g.slice(1)],
+          };
+        }
+        // Largo del frente, del escote al ruedo, y lugar de cada botón desde arriba: uno queda justo en la cintura
+        function frenteBotones(m, op) {
+          const [corpino, falda] = [corpinoPlano(m, op, 'delantero').piezas[0], piezasFalda(m, op)[0]].map(({ P }) => {
+              const Q = hastaLaTira(P);
+              return Q.at(-1)[1] - Q[0][1];
+            }),
+            largo = corpino + falda,
+            desde = 1.5,
+            enCintura = Math.max(1, Math.round((corpino - desde) / 8)),
+            paso = (corpino - desde) / enCintura,
+            puestos = [];
+          for (let y = desde; y <= largo - 12; y += paso) puestos.push(y);
+          return { largo, paso, puestos, enCintura };
         }
         const tirasPlano = (m, op) =>
           op.escote === 'Halter'
@@ -4113,7 +4176,7 @@
                 costado: [...costado, enRuedo(1)],
               }),
             );
-          return { svg: g.join(''), ancho: Math.max(xRu, xCad + 1), alto: yRu };
+          return { svg: g.join(''), ancho: Math.max(xRu, xCad + 1), alto: yRu, yCentro: enRuedo(0)[1] };
         }
         // Bolsillo de costado: abertura desde y0 y forma por dentro
         function dibujoDeCostado(costado, y0, lados) {
@@ -4573,7 +4636,7 @@
             g.push(
               dibujoTajo({ del, enCentro, y0: yFin - S.largoTajo, borde, centro: yFin, costado: [A, ...costado] }),
             );
-          return { detras, svg: g.join(''), ancho: Math.max(A[0], xFin, anchoManga), alto: yFin, y1 };
+          return { detras, svg: g.join(''), ancho: Math.max(A[0], xFin, anchoManga), alto: yFin, y1, escote };
         }
 
         function dibujoPantalon(m, op, del, { yCin, yCad, cin, cad }) {
@@ -4875,6 +4938,31 @@
           return { svg: g.join(''), ancho: xRu, alto: fin + 1 };
         }
 
+        // Tira de botones cerrada, del escote al ruedo
+        function dibujoBotones(m, op, { escote, y1 }, fin, yCin) {
+          const w = 1.3,
+            arriba = altoEn(escote, w),
+            // El corpiño dibujado no mide lo mismo que el molde: se reparten los mismos botones hasta la cintura
+            { paso, puestos, enCintura: n } = frenteBotones(m, op),
+            s = (yCin - y1 - 1.6) / n;
+          return (
+            forma(
+              [
+                [-w, arriba],
+                [0, y1],
+                [w, arriba],
+                [w, fin],
+                [-w, fin],
+              ],
+              tono('Tira'),
+              0.3,
+            ) +
+            puestos
+              .map((_, i) => y1 + 1.6 + (i <= n ? i * s : n * s + (i - n) * paso))
+              .map((y) => `<circle cx="0" cy="${y}" r="0.7" fill="var(--bg)" stroke="${TRAZO}" stroke-width="0.25"/>`)
+              .join('')
+          );
+        }
         function vistaPrenda(m, op, del) {
           const E = ejes(m);
           if (esSoleroFruncido()) return { ...dibujoFruncido(m, op, del, E), arriba: -1 };
@@ -4891,7 +4979,12 @@
           if (esRemera()) return { ...c, svg: c.detras + c.svg, arriba };
           const f = dibujoFalda(m, op, del, E);
           return {
-            svg: c.detras + f.svg + c.svg + (!del && cierreEspalda() ? cierre(c.y1, E.yCad - 3) : ''),
+            svg:
+              c.detras +
+              f.svg +
+              c.svg +
+              (!del && cierreEspalda() ? cierre(c.y1, E.yCad - 3) : '') +
+              (del && conBotones() ? dibujoBotones(m, op, c, f.yCentro, E.yCin) : ''),
             ancho: Math.max(c.ancho, f.ancho),
             alto: f.alto,
             arriba,
@@ -5018,6 +5111,10 @@
             g.push(
               `<path d="M${X} ${g1 + pz.oy}V${g2 + pz.oy}M${X - a} ${g1 + pz.oy + a * 1.3}L${X} ${g1 + pz.oy}L${X + a} ${g1 + pz.oy + a * 1.3}M${X - a} ${g2 + pz.oy - a * 1.3}L${X} ${g2 + pz.oy}L${X + a} ${g2 + pz.oy - a * 1.3}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
             );
+            for (const b of pz.botones || [])
+              g.push(
+                `<circle cx="${b + pz.ox}" cy="${1.6 + pz.oy}" r="0.75" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`,
+              );
             // Tabla del bolsillo cargo (líneas de pliegue) y lugar del bolsillo en la falda
             if (pz.tabla)
               g.push(
@@ -5702,12 +5799,15 @@
             detras = conTajo && tajo === 'Atrás al centro',
             borde = punto ? null : bordesPlano(S.m, S.op),
             pinzas = punto ? [] : ['delantera', 'trasera'].filter((l) => anchoPinza(S.m, l) > 0),
+            botones = conBotones(),
+            centro = botones ? 'los bordes del frente' : 'el centro',
             coinciden = gajos()
-              ? 'el centro'
+              ? centro
               : pinzas.length
-                ? 'el centro, los costados y las pinzas'
-                : 'el centro y los costados',
-            libres = punto ? '' : ' Dejá sin coser el centro de la espalda, donde va el cierre.',
+                ? `${centro}, los costados y las pinzas`
+                : `${centro} y los costados`,
+            puntas = botones ? '' : ' Dejá las puntas de la espalda sueltas hasta colocar el cierre.',
+            libres = !cierreEspalda() ? '' : ' Dejá sin coser el centro de la espalda, donde va el cierre.',
             vista =
               'Planchá la vista del tajo hacia adentro, de los dos lados, y pespunteala o cosela a mano por el revés.',
             r = [];
@@ -5726,19 +5826,23 @@
             r.push(
               punto
                 ? 'Colocá las dos vistas de escote, la delantera y la trasera, estirándolas apenas, y pespuntealas.'
-                : `Terminá con bies el escote, adelante y atrás: son ${fmt(borde.escote)} cm en total. Dejá las puntas de la espalda sueltas hasta colocar el cierre.`,
+                : botones
+                  ? null
+                  : `Terminá con bies el escote, adelante y atrás: son ${fmt(borde.escote)} cm en total.${puntas}`,
               'Cerrá los costados del corpiño.',
               punto
                 ? 'Colocá cada vista de sisa de una punta a la otra, pasando por debajo del brazo, y pespunteala.'
                 : `Terminá cada sisa con bies, de una punta a la otra: mide ${fmt(borde.sisa)} cm.`,
-              ...pasosTirantes('el vestido'),
+              ...(botones ? [] : pasosTirantes('el vestido')),
             );
           else {
             r.push(
               `Uní el corpiño por los hombros.${punto ? ' Sumá una cinta para que no se estiren.' : ''}`,
               punto
                 ? 'Colocá la vista de escote estirándola apenas, y pespunteala.'
-                : `Terminá el escote con ${escote === 'Redondo' ? 'bies' : 'bies o una vista'}: mide ${fmt(borde.escote)} cm. Dejá las puntas sueltas hasta colocar el cierre.`,
+                : botones
+                  ? null
+                  : `Terminá el escote con ${escote === 'Redondo' ? 'bies' : 'bies o una vista'}: mide ${fmt(borde.escote)} cm.${puntas}`,
             );
             if (sin)
               r.push(
@@ -5774,7 +5878,7 @@
             );
           else {
             if (conTajo) r.push('Terminá los bordes de la vista del tajo con overlock o zigzag.');
-            if (alFrente || (detras && punto))
+            if (alFrente || (detras && !cierreEspalda()))
               r.push(
                 `Uní las dos mitades de la falda ${alFrente ? 'delantera' : 'trasera'} por el centro, desde la cintura hasta donde empieza el tajo. Reforzá ese punto con unas puntadas hacia atrás.`,
               );
@@ -5787,7 +5891,7 @@
               'Pasá dos costuras largas (4 a 5 mm) paralelas por la cintura de la falda, una a cada lado de la línea de costura. Tirá de los hilos y repartí el frunce hasta que mida lo mismo que el corpiño.',
             );
           r.push(`Uní el corpiño y la falda por la cintura, haciendo coincidir ${coinciden}.${libres}`);
-          if (!punto)
+          if (cierreEspalda())
             r.push(
               `Colocá un cierre invisible en el centro de la espalda. Necesitás uno de unos ${Math.ceil((recorridoEspalda() + S.m.alturaCadera - 3) / 5) * 5} cm, para que el vestido pase por la cadera.`,
               `Debajo del cierre, cerrá el centro de la espalda ${detras ? 'hasta donde empieza el tajo y reforzá ese punto con unas puntadas hacia atrás' : 'hasta el ruedo'}.`,
@@ -5799,7 +5903,20 @@
               `Hacé un ruedo angosto, de 1 cm o menos, para que la curva no se arrugue.${sin ? '' : ' Hacé también el de las mangas.'}`,
             );
           else r.push(`Hacé el ruedo de la falda${sin ? '' : ' y el de las mangas'}.`);
-          return r;
+          if (botones) r.push(...pasosBotones(borde.escote));
+          return r.filter(Boolean);
+        }
+        // El escote se termina al final, porque el bies también cubre la punta de las tiras
+        function pasosBotones(escote) {
+          const { largo, paso, puestos } = frenteBotones(S.m, S.op),
+            finos = tirantesFinos();
+          return [
+            `Prepará las dos tiras de botones: pegales entretela, doblalas a lo largo, derecho con derecho, y cosé solo la punta de abajo. Dalas vuelta y planchalas: quedan de ${fmt(2 * MEDIA_TIRA)} cm de ancho y ${fmt(largo)} de largo.`,
+            'Cosé una tira en cada borde del frente, del escote al ruedo, con la punta cerrada al ras del ruedo. Planchá la costura hacia el vestido y pespunteala.',
+            `Recortá la punta de arriba de las tiras siguiendo la línea del escote. Terminá el escote con bies, con las tiras incluidas: mide ${fmt(escote + 2 * MEDIA_TIRA)} cm.`,
+            ...(finos ? pasosTirantes('el vestido') : []),
+            `Marcá ${puestos.length} botones de 1,5 cm en el medio de la tira: el primero a ${fmt(puestos[0])} cm del escote y los demás cada ${fmt(paso)} cm. Uno queda justo en la cintura. Hacé los ojales a lo largo, en la tira que va arriba, y cosé los botones en la otra.`,
+          ];
         }
         // Largo del centro de la espalda del corpiño, donde va el cierre
         const recorridoEspalda = () => {
@@ -5829,6 +5946,10 @@
                 'El corte princesa es el que más se puede ajustar: si te queda grande o chico, corregí esa costura al probarte.',
               );
             c.push('El corpiño es la parte más ajustada: hacé primero solo esa parte en tela barata y probátela.');
+            if (conBotones())
+              c.push(
+                'Antes de hacer los ojales, probate el vestido cerrado con alfileres. Si el frente se abre en el busto, sumá un broche a presión entre dos botones.',
+              );
             if (!hombrosAfuera && !sinMangas() && sobraCopa(S.m, S.op) > 4)
               c.push(
                 'En estas medidas la copa de la manga queda bastante más grande que la sisa. Si al hilvanarla se frunce, bajá apenas la copa antes de cortar la tela definitiva.',
@@ -5851,6 +5972,7 @@
             escote === 'Halter' && 'el escote halter',
             tirante() && (!esPunto() || tirante().ancho !== 4) && 'estos tirantes',
             S.op.espalda === 'Alta' && 'la espalda alta',
+            conBotones() && 'el frente con botones',
             pinza && pinza !== 'Hombro' && 'esta ubicación de la pinza de busto',
             ['Hombro', 'Corte princesa'].includes(pinzaEspalda) && 'la de espalda',
           ].filter(Boolean);
