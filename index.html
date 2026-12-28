@@ -415,7 +415,7 @@
         nav.tabs,
         .badge,
         .hero p,
-        .hero.solo-molde,
+        .hero.otra-seccion,
         #piezas {
           display: none;
         }
@@ -443,11 +443,9 @@
         .panel:not(#p-molde) {
           padding: 16px;
         }
+        .grid,
         .columna,
         .columna .inst {
-          gap: 0;
-        }
-        .grid {
           gap: 0;
         }
         .sec {
@@ -1008,7 +1006,7 @@
               <section class="card papel sec" id="cajaPapel" data-sec="papel">
                 <h2>
                   <button class="cab" type="button" aria-expanded="true" aria-controls="c-papel">
-                    <span>Pasarlo a papel</span><span class="resumen" id="r-papel"></span>
+                    <span>Pasarlo a papel</span>
                   </button>
                 </h2>
                 <div class="cuerpo" id="c-papel">
@@ -1028,7 +1026,7 @@
               <section class="card sec" data-sec="antes">
                 <h2>
                   <button class="cab" type="button" aria-expanded="true" aria-controls="c-antes">
-                    <span>Antes de coser</span><span class="resumen" id="r-antes"></span>
+                    <span>Antes de coser</span>
                   </button>
                 </h2>
                 <div class="cuerpo" id="c-antes">
@@ -1038,7 +1036,7 @@
               <section class="card sec" data-sec="consejos">
                 <h2>
                   <button class="cab" type="button" aria-expanded="true" aria-controls="c-consejos">
-                    <span>Consejos</span><span class="resumen" id="r-consejos"></span>
+                    <span>Consejos</span>
                   </button>
                 </h2>
                 <div class="cuerpo" id="c-consejos">
@@ -1048,7 +1046,7 @@
               <section class="card papel sec" data-sec="orden">
                 <h2>
                   <button class="cab" type="button" aria-expanded="true" aria-controls="c-orden">
-                    <span>Orden de costura</span><span class="resumen" id="r-orden"></span>
+                    <span>Orden de costura</span>
                   </button>
                 </h2>
                 <div class="cuerpo" id="c-orden">
@@ -5499,6 +5497,7 @@
         function dibujar() {
           dibujarPrenda();
           const piezas = trazar();
+          $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
           pintarResumen(piezas);
           $('#faltaRed').hidden = !esPunto() || S.reduccion != null;
           $('#elegirPieza').hidden = piezas.length < 2 || S.vista === 'dibujo';
@@ -5517,7 +5516,6 @@
             svg.innerHTML =
               '<text x="50" y="13" font-size="3.6" fill="var(--acc-text)" font-weight="700" text-anchor="middle">Escribí el % de reducción de la tela para ver el molde.</text>';
             $('#piezas').innerHTML = '';
-            $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
             return;
           }
           dibujarMolde(celu.matches ? [piezaElegida(piezas)] : piezas);
@@ -5527,7 +5525,6 @@
                 `<span class="chip"><i style="background:${tono(p.n)}"></i>${esc(p.n)} · cortar ${esc(p.c)}</span>`,
             )
             .join('');
-          $('#titulo').textContent = `${PRENDAS[S.prenda].n} para ${perfil().n}`;
         }
         // Con una sola pieza, el texto se agranda para leerse en el celular
         function dibujarMolde(piezas) {
@@ -7144,7 +7141,7 @@
             else b.removeAttribute('aria-current');
           });
           $('.subguias').hidden = !guia;
-          $('.hero').classList.toggle('solo-molde', tab !== 'molde');
+          $('.hero').classList.toggle('otra-seccion', tab !== 'molde');
           document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'p-' + tab));
           // Los nombres de las piezas se ubican midiendo el molde a la vista
           if (tab === 'molde') dibujar();
