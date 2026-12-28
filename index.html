@@ -2791,9 +2791,9 @@
         // Fragor traza la pierna recta con la cintura en su lugar (tiro alto). Lo demás es adaptación propia
         // Cuánto baja el borde de arriba desde la cintura
         const bajaTiro = () => ({ Alto: 0, Medio: 4, Bajo: 8 })[S.op.tiro];
-        // La baggy lleva el tiro 2 cm más hondo y 2 cm más por cuarto de cadera
-        const extraBaggy = () => (S.op.pierna === 'Baggy' ? 2 : 0);
-        const alturaTiro = (m) => m.tiro + extraBaggy();
+        // La baggy lleva el tiro 2 cm más hondo. La mom y la baggy, además, van más sueltas en la cadera (cm por cuarto)
+        const extraCadera = () => ({ Mom: 1, Baggy: 3 })[S.op.pierna] || 0;
+        const alturaTiro = (m) => m.tiro + (S.op.pierna === 'Baggy' ? 2 : 0);
         // Línea de rodilla: a la mitad entre el tiro y el ruedo del largo completo
         const alturaRodilla = (m) => (m.tiro + m.largoPantalon) / 2;
         // Punto donde el tramo que va de a hasta b corta una línea
@@ -2819,7 +2819,7 @@
         // El costado va en x = 0 y el centro, en un cuarto de cadera. y baja desde la cintura
         function pantalonPieza(m, op, lado) {
           const del = lado === 'delantero',
-            H = ((m.cadera + holgura()) / 4) * red() + extraBaggy(),
+            H = ((m.cadera + holgura()) / 4) * red() + extraCadera(),
             T = alturaTiro(m),
             hd = Math.min(m.alturaCadera, T - 2),
             L = largoPrenda(),
@@ -2892,10 +2892,10 @@
                 segun(m.cadera * 0.42),
                 [aplomo - m.cadera * 0.15 * red(), aplomo + m.cadera * 0.15 * red()],
               ],
-              Mom: () => [segun(m.cadera * 0.48), segun(m.cadera * 0.38)],
+              Mom: () => [segun(m.cadera * 0.53), segun(m.cadera * 0.43)],
               Baggy: () => [
-                [0, recta[1] + 1],
-                [1, recta[1]],
+                [-1, recta[1] + 2],
+                [0, recta[1] + 1.5],
               ],
             }[op.pierna](),
             enEntrepierna = op.tajo === 'En la entrepierna';
@@ -4409,7 +4409,7 @@
             yF = Math.max(fin, yCin + m.largoPantalon),
             [d, t] = ['delantero', 'trasero'].map((l) => pantalonPieza(m, op, l)),
             pieza = del ? d : t,
-            cd = cad + extraBaggy() * 0.8,
+            cd = cad + extraCadera() * 0.8,
             // Medio contorno de la pierna, en la misma escala que la cadera, alrededor de su eje
             pierna = (ancho, eje) => {
               const w = ancho * 0.39,
