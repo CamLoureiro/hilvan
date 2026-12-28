@@ -4194,7 +4194,8 @@
           );
         // Tajo: se borra la tela que se abre y se marcan sus bordes
         function dibujoTajo({ del, enCentro, y0, borde, centro, costado }) {
-          const abre = Math.min(4, S.largoTajo * 0.16),
+          // En el solero liso abre menos, para que se siga viendo el vuelo
+          const abre = Math.min(4, S.largoTajo * 0.16) * (esSoleroLiso() ? 0.4 : 1),
             hueco = (P, bordes) =>
               `<polygon points="${puntos(P)}" fill="var(--bg)"/>${bordes.map((l) => linea(l, 0.42)).join('')}`;
           if (enCentro) {
